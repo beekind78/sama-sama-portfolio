@@ -10,8 +10,15 @@ The demo was exercised locally on 29 November 2026. Its UI is based on the revie
 - Chat opened the pinned row in context and restored the Pinned view and unsent draft on Back. Reset restored the initial records and preserved unrelated test keys in local and session storage.
 - During the exercised flows at 320 and 390 CSS pixels, Chromium recorded 184 local HTTP requests, zero external HTTP attempts and zero uncaught JavaScript errors. The server binds to the local machine and serves only `public/`.
 - The README screenshot was captured from a clean 390 × 844 Light demo session. Its visible content was inspected and the saved PNG contains no ancillary metadata.
-- The publication checker passed on the 70-file Git index. The staged files match the local working files, and the repository has no configured remote.
+- The publication checker passed for the 70 files in the first public commit. The [first GitHub Actions run](https://github.com/beekind78/sama-sama-portfolio/actions/runs/46258999482) verified commit `59401e4` and passed all 59 tests.
 
 ## Scope
 
-This is a local, staged review. The included workflow is configured for GitHub Actions and has yet to run there. Native Safari and Home Screen behaviour on physical iPhones, Google sign-in, Firestore rules, and cross-device synchronisation are outside the demo checks.
+The checks above cover the first portfolio snapshot. Native Safari and Home Screen behaviour on physical iPhones, Google sign-in, Firestore rules, and cross-device synchronisation are outside that review.
+
+## GitHub Pages candidate
+
+- The 61-test suite includes checks for a manifest served from the project subdirectory and a service worker that caches only its own site files.
+- Fresh Chromium sessions at 320 and 390 CSS pixels exercised the demo mounted under `/sama-sama-portfolio/`. The local root served by Python was checked at 390 CSS pixels.
+- Adding RM18.50 for Adam increased the logged expenses from RM84.20 to RM102.70. The entry, amount, and payer survived refresh. Reset restored the sample amount. The cached app shell loaded offline, and reconnecting restored the expense view.
+- Each run finished with no uncaught JavaScript errors, failed HTTP responses, or requests outside the demo URL. The Finance screenshot was taken before any test edits.

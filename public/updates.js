@@ -62,7 +62,7 @@ export function createUpdater({serviceWorker, appVersion, canReload, onChange, r
       if (!serviceWorker) return;
       serviceWorker.addEventListener('controllerchange',controllerChanged);
       try {
-        registration=await serviceWorker.register('/sw.js',{updateViaCache:'none'});
+        registration=await serviceWorker.register(new URL('./sw.js',import.meta.url).href,{updateViaCache:'none'});
         registration.addEventListener('updatefound',watchInstalling);
         watchInstalling(); refresh();
       } catch { /* Online app works even if installation is unavailable. */ }
