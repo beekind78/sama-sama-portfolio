@@ -31,7 +31,7 @@ import {photoReference,samePhoto} from './media-model.js';
 import {backupParts,buildBackupPart,requiredPhotos} from './backup.js';
 import {RESTOCK_CATEGORIES, RESTOCK_SUGGESTIONS, validateRestock, shopLinkInfo, sortedRestock, restockMatches, restockMatch, restockGroups,restockLocation,restockItemsFor,validateRestockTrip,restockTripMatch,activeRestockTrips,preferredRestockTrip} from './restock.js';
 
-const APP_VERSION='1.31.0';
+const APP_VERSION='1.31.1';
 const root=document.getElementById('ols-preview'), main=document.getElementById('ols-main'), nav=document.getElementById('ols-nav');
 const fab=document.getElementById('ols-fab'), overlay=document.getElementById('ols-overlay'), connection=document.getElementById('connection');
 const pages=['Home','Finance','Planner','Tasks','Restock','Calendar','More','Settings','Chat','Baby','Bills','Expenses','Income','Wishlist','Savings','Notes','Recipes','Memories'];
@@ -194,7 +194,7 @@ const heading=(title,sub='',back=false)=>`<header class="ols-top"><div>${back?ba
 function showLogin(){
  const offline=!navigator.onLine,checking=!offline&&phase==='checking';
  const label=checking?'Checking sign-in…':!offline&&busy?'Opening demo…':'Try demo';
- return `<div class="welcome"><img class="brand-icon" src="/icons/icon-192.png" alt=""><h1 class="app-wordmark">sama-sama</h1><p class="ols-sub">A sample space for two.</p><div class="ols-panel login-card">
+ return `<div class="welcome"><img class="brand-icon" src="./icons/icon-192.png" alt=""><h1 class="app-wordmark">sama-sama</h1><p class="ols-sub">A sample space for two.</p><div class="ols-panel login-card">
   ${offline?'<p class="quiet" role="status">Reconnect to sign in.</p>':authError?`<div class="form-error" role="alert">${esc(authError)}</div>`:''}
   <button class="ols-primary" data-action="login" ${offline||!backend||checking||busy?'disabled':''}>${icon(checking?'lock':'home')}${label}</button>
   ${!offline&&!backend?'<button class="ols-secondary" data-action="reload">Try again</button>':''}<p class="quiet">Changes stay in this browser for the demo.</p></div><p class="login-note">Use Safari on iPhone or Chrome on Android.</p></div>`;
@@ -1679,7 +1679,7 @@ function render(){
  main.classList.toggle('login-main',phase!=='ready');
  fab.hidden=!creation;
  fab.textContent=creation?'+ '+creation[0]:'';
- if(phase!=='ready'){chatView?.detach();main.innerHTML=phase==='loading'&&navigator.onLine?'<div class="welcome loading"><img class="brand-icon" src="/icons/icon-192.png" alt=""><h1 class="app-wordmark">sama-sama</h1><p class="ols-sub">Opening the demo…</p></div>':showLogin();return;}
+ if(phase!=='ready'){chatView?.detach();main.innerHTML=phase==='loading'&&navigator.onLine?'<div class="welcome loading"><img class="brand-icon" src="./icons/icon-192.png" alt=""><h1 class="app-wordmark">sama-sama</h1><p class="ols-sub">Opening the demo…</p></div>':showLogin();return;}
  if(page==='Chat'&&chatView){chatView.mount(main);media.hydrate(main);return;}chatView?.detach();
  const navGroup=['Tasks','Notes','Planner'].includes(page)?'Planner':
   ['Bills','Expenses','Income','Savings','Finance'].includes(page)?'Finance':

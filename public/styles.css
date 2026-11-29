@@ -337,7 +337,7 @@ html,body{background:var(--page-background,#fff5f8)}
 /* The butterfly and wordmark use the approved header colors in each appearance. */
 @font-face {
   font-family: "Fraunces App";
-  src: url("/fonts/Fraunces-SemiBold-72pt-latin.woff2") format("woff2");
+  src: url("./fonts/Fraunces-SemiBold-72pt-latin.woff2") format("woff2");
   font-style: normal;
   font-weight: 600;
   font-display: swap;
@@ -363,8 +363,8 @@ html,body{background:var(--page-background,#fff5f8)}
   width: 36px;
   height: 36px;
   background: currentColor;
-  -webkit-mask: url("/icons/butterfly.png") center / contain no-repeat;
-  mask: url("/icons/butterfly.png") center / contain no-repeat;
+  -webkit-mask: url("./icons/butterfly.png") center / contain no-repeat;
+  mask: url("./icons/butterfly.png") center / contain no-repeat;
 }
 #ols-preview .app-wordmark {
   font: 600 32px/1.1 "Fraunces App", Georgia, serif;

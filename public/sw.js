@@ -1,15 +1,29 @@
 // Cache the public sample app shell. Sample records stay in browser storage.
-const CACHE='sama-sama-demo-shell-v1.31.0';
-const FILES=['/','/index.html','/design.css','/styles.css','/chat.js','/chat-view.js','/app.js','/core.js','/restock.js','/restock-backend.js','/cleanup-backend.js','/reset-model.js','/reset-transaction.js','/reset-view.js','/calendar.js','/bills.js','/expenses.js','/finance.js','/wishlist.js','/savings.js','/notes.js','/note-links.js','/recipes.js','/memories.js','/baby.js','/growth.js','/vaccines.js','/milestones.js','/baby-documents.js','/navigation.js','/swipe.js','/viewport.js','/sheets.js','/media-model.js','/media.js','/photo-viewer.js','/backup.js','/updates.js','/icons.js','/planner.js','/carousel.js','/THIRD-PARTY-LICENSES.txt','/demo-backend.js','/demo-data.js','/manifest.webmanifest','/icons/icon-192.png','/icons/icon-512.png','/icons/icon-180.png','/icons/favicon-32.png','/icons/butterfly.png','/icons/icon-maskable-512.png','/fonts/Fraunces-SemiBold-72pt-latin.woff2','/fonts/OFL.txt'];
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)));});
+const VERSION='1.31.1';
+const scope=new URL(self.registration.scope);
+const cachePrefix=scope.pathname==='/'?'sama-sama-demo-shell-v':`sama-sama-demo-shell-${scope.pathname}:v`;
+const CACHE=cachePrefix+VERSION;
+const FILES=[
+  './','index.html','design.css','styles.css','chat.js','chat-view.js','app.js','core.js',
+  'restock.js','restock-backend.js','cleanup-backend.js','reset-model.js','reset-transaction.js','reset-view.js',
+  'calendar.js','bills.js','expenses.js','finance.js','wishlist.js','savings.js','notes.js','note-links.js',
+  'recipes.js','memories.js','baby.js','growth.js','vaccines.js','milestones.js','baby-documents.js',
+  'navigation.js','swipe.js','viewport.js','sheets.js','media-model.js','media.js','photo-viewer.js','backup.js',
+  'updates.js','icons.js','planner.js','carousel.js','THIRD-PARTY-LICENSES.txt','demo-backend.js','demo-data.js',
+  'manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/icon-180.png','icons/favicon-32.png',
+  'icons/butterfly.png','icons/icon-maskable-512.png','fonts/Fraunces-SemiBold-72pt-latin.woff2','fonts/OFL.txt',
+];
+const shellURLs=new Set(FILES.map(file=>new URL(file,scope).href));
+self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll([...shellURLs])));});
 self.addEventListener('message',event=>{
-  if(event.data?.type==='OLS_GET_VERSION')event.ports[0]?.postMessage({version:CACHE.slice('sama-sama-demo-shell-v'.length)});
+  if(event.data?.type==='OLS_GET_VERSION')event.ports[0]?.postMessage({version:VERSION});
   if(event.data?.type==='OLS_ACTIVATE_UPDATE')event.waitUntil(self.skipWaiting());
 });
-self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('sama-sama-demo-shell-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
+self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(cachePrefix)&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
-  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.search||!FILES.includes(url.pathname))return;
+  url.hash='';
+  if(event.request.method!=='GET'||!shellURLs.has(url.href))return;
   event.respondWith((async()=>{
     const cache=await caches.open(CACHE);
     try{const response=await fetch(event.request);if(response.ok)await cache.put(event.request,response.clone());return response;}

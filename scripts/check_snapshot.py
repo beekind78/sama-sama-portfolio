@@ -63,6 +63,7 @@ URL = re.compile(
 )
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 DOC_ORIGINS = {"github.com", "docs.github.com"}
+DEMO_URL = "https://beekind78.github.io/sama-sama-portfolio/"
 SCOPED_LINKS = {
     "public/calendar.js": {"https://calendar.google.com/calendar/r/eventedit"},
     "public/milestones.js": {"https://www.cdc.gov/act-early/milestones/", "https://thewonderweeks.com/leaps/"},
@@ -215,6 +216,8 @@ def url_is_allowed(path, raw):
         return True
     raw = raw.rstrip(".,!")
     if raw == "http://www.w3.org/2000/svg":
+        return True
+    if path in {"README.md", SELF} and raw == DEMO_URL:
         return True
     if raw in SCOPED_LINKS.get(path, ()):
         return True

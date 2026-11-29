@@ -2,6 +2,7 @@
 .github/workflows/verify.yml
 .gitignore
 README.md
+docs/demo-finance.png
 docs/demo-home.png
 docs/update-case-study.md
 docs/validation.md
@@ -67,4 +68,5 @@ tests/chat.test.js
 tests/demo-data.test.js
 tests/finance.test.js
 tests/navigation.test.js
+tests/pages-paths.test.js
 tests/updates.test.js
