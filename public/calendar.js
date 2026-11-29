@@ -3,6 +3,29 @@ import {validDate, dayKey, weekStart, ZONE} from './core.js';
 export const EVENT_TYPES = ['Appointment','Birthday','Anniversary','Other'];
 export const EVENT_ICONS = {Appointment:'calendar',Birthday:'gift',Anniversary:'heart',Other:'calendar'};
 const clock = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+export const DEFAULT_EVENT_MINUTES=60;
+const MAX_EVENT_MINUTES=24*60;
+
+// Use calendar arithmetic in wall time, independent of the device's time zone.
+export function eventDuration(date,startTime,endDate,endTime){
+ if(!validDate(date)||!clock(startTime)||!clock(endTime)||![date,addDays(date,1)].includes(endDate))return 0;
+ const minutes=(Date.parse(`${endDate}T${endTime}:00Z`)-Date.parse(`${date}T${startTime}:00Z`))/60000;
+ return minutes>0&&minutes<=MAX_EVENT_MINUTES?minutes:0;
+}
+export function shiftEventEnd(date,startTime,minutes=DEFAULT_EVENT_MINUTES){
+ if(!validDate(date)||!clock(startTime)||!Number.isInteger(minutes)||minutes<=0||minutes>MAX_EVENT_MINUTES)return null;
+ const end=new Date(Date.parse(`${date}T${startTime}:00Z`)+minutes*60000).toISOString();
+ return {endDate:end.slice(0,10),endTime:end.slice(11,16)};
+}
+export function eventEndDate(event){
+ const start=event.occurrenceDate||event.date;
+ return !event.allDay&&event.endDate&&event.endDate!==event.date&&eventDuration(event.date,event.startTime,event.endDate,event.endTime)?addDays(start,1):start;
+}
+// A timed event ending exactly at midnight does not occupy the following day.
+export function eventLastDate(event){
+ const start=event.occurrenceDate||event.date;
+ return event.endTime==='00:00'?start:eventEndDate(event);
+}
 export function validateEvent(input) {
  const title=String(input.title??'').trim(),place=String(input.place??'').trim(),note=String(input.note??'').trim();
  const {date,type,repeat,allDay}=input;
@@ -12,10 +35,11 @@ export function validateEvent(input) {
  if(!['none','yearly'].includes(repeat))throw new Error('Choose no repeat or yearly.');
  if(typeof allDay!=='boolean')throw new Error('Choose all day or add start and end times.');
  const startTime=allDay?'':String(input.startTime??''),endTime=allDay?'':String(input.endTime??'');
- if(!allDay&&(!clock(startTime)||!clock(endTime)||endTime<=startTime))throw new Error('Choose an end time after the start time, on the same day.');
+ const endDate=allDay?date:input.endDate||date;
+ if(!allDay&&!eventDuration(date,startTime,endDate,endTime))throw new Error('Choose an end time after the start time, within 24 hours.');
  if(place.length>240||note.length>2000)throw new Error('Keep the place under 240 characters and the note under 2,000.');
  if(Object.hasOwn(input,'showInBaby')&&typeof input.showInBaby!=='boolean')throw new Error('Choose Yes or No for Show in Baby.');
- return {title,date,type,repeat,allDay,startTime,endTime,place,note,...(Object.hasOwn(input,'showInBaby')?{showInBaby:type==='Appointment'&&input.showInBaby}:{})};
+ return {title,date,type,repeat,allDay,startTime,endTime,place,note,...(endDate!==date?{endDate}:{}),...(Object.hasOwn(input,'showInBaby')?{showInBaby:type==='Appointment'&&input.showInBaby}:{})};
 }
 export function addDays(date,days){const d=new Date(date+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);}
 export function monthInfo(value){
@@ -47,13 +71,13 @@ export function occurrenceInYear(event,year){
 export function eventOrder(a,b){return a.occurrenceDate.localeCompare(b.occurrenceDate)||(a.allDay?'':a.startTime).localeCompare(b.allDay?'':b.startTime)||a.title.localeCompare(b.title)||String(a.id).localeCompare(String(b.id));}
 export function eventsInRange(events,start,end){
  const result=[];
+ const addIfVisible=item=>{if(item&&item.occurrenceDate<=end&&eventLastDate(item)>=start)result.push(item);};
  for(const event of events){
   if(event.cancelled||!validDate(event.date))continue;
   if(event.repeat==='yearly'){
-   for(let year=Number(start.slice(0,4));year<=Number(end.slice(0,4));year++){
-    const item=occurrenceInYear(event,year);if(item&&item.occurrenceDate>=start&&item.occurrenceDate<=end)result.push(item);
-   }
-  }else if(event.date>=start&&event.date<=end)result.push({...event,occurrenceDate:event.date});
+   // A December occurrence may continue into the requested January range.
+   for(let year=Number(addDays(start,-1).slice(0,4));year<=Number(end.slice(0,4));year++)addIfVisible(occurrenceInYear(event,year));
+  }else addIfVisible({...event,occurrenceDate:event.date});
  }
  return result.sort(eventOrder);
 }
@@ -81,37 +105,42 @@ export function malaysiaInstant(date,time){
  return guess;
 }
 export function nextAppointment(events,now=new Date()){
- const today=dayKey(now);
- return events.filter(e=>e.type==='Appointment').map(e=>{
-  let item=nextOccurrence(e,today);
-  if(item&&!item.allDay&&malaysiaInstant(item.occurrenceDate,item.endTime)<=now.getTime())item=nextOccurrence(e,addDays(today,1));
-  return item;
- }).filter(Boolean).sort(eventOrder)[0]||null;
+ const today=dayKey(now),time=now.getTime();
+ return events.filter(e=>e.type==='Appointment').map(e=>currentOrNextAppointment(e,today,time)).filter(Boolean).sort(eventOrder)[0]||null;
+}
+function appointmentEnded(event,today,time){
+ const end=eventEndDate(event);
+ return end<today||(!event.allDay&&end===today&&malaysiaInstant(end,event.endTime)<=time);
+}
+function currentOrNextAppointment(record,today,time){
+ const yesterday=addDays(today,-1);
+ const ongoing=eventEndDate(record)!==record.date?nextOccurrence(record,yesterday):null;
+ if(ongoing&&ongoing.occurrenceDate===yesterday&&!appointmentEnded(ongoing,today,time))return ongoing;
+ const next=nextOccurrence(record,today);
+ return next&&appointmentEnded(next,today,time)?nextOccurrence(record,addDays(today,1)):next;
 }
 export function babyAppointmentGroups(events,now=new Date()){
- const today=dayKey(now),groups={upcoming:[],past:[],cancelled:[]};
- const past=e=>e.occurrenceDate<today||(e.occurrenceDate===today&&!e.allDay&&malaysiaInstant(e.occurrenceDate,e.endTime)<=now.getTime());
+ const today=dayKey(now),time=now.getTime(),groups={upcoming:[],past:[],cancelled:[]};
  for(const record of events){
   if(record.type!=='Appointment'||record.showInBaby!==true||!validDate(record.date))continue;
   if(record.cancelled){groups.cancelled.push({...record,occurrenceDate:record.date});continue;}
-  let item=nextOccurrence(record,today);
-  if(item&&past(item)&&record.repeat==='yearly')item=nextOccurrence(record,addDays(today,1));
-  if(item&&!past(item))groups.upcoming.push(item);
+  const item=currentOrNextAppointment(record,today,time);
+  if(item)groups.upcoming.push(item);
   else {
    // One row per saved event. A yearly series normally shows its next occurrence.
    const latest=record.repeat==='yearly'?occurrenceInYear(record,Number(today.slice(0,4))):{...record,occurrenceDate:record.date};
-   if(latest&&past(latest))groups.past.push(latest);
+   if(latest&&appointmentEnded(latest,today,time))groups.past.push(latest);
   }
  }
  groups.upcoming.sort(eventOrder);groups.past.sort((a,b)=>eventOrder(b,a));groups.cancelled.sort((a,b)=>eventOrder(b,a));return groups;
 }
-export function babyAppointmentMatch(record,query){return [record.title,record.place,record.note,record.date,record.occurrenceDate,record.startTime,record.endTime,record.cancelled?'cancelled':'',record.repeat==='yearly'?'yearly':''].filter(Boolean).join(' ').toLocaleLowerCase().includes(String(query).trim().toLocaleLowerCase());}
+export function babyAppointmentMatch(record,query){return [record.title,record.place,record.note,record.date,record.occurrenceDate,eventEndDate(record),record.startTime,record.endTime,record.cancelled?'cancelled':'',record.repeat==='yearly'?'yearly':''].filter(Boolean).join(' ').toLocaleLowerCase().includes(String(query).trim().toLocaleLowerCase());}
 export function googleCalendarLink(event,date){
  const fields=validateEvent(event),item=selectedOccurrence({...event,...fields},date);
  if(!item||event.cancelled)throw new Error('Open an active event date before adding a calendar copy.');
  const compact=value=>value.replace(/[-:]/g,'').replace('.000','');
  const dates=fields.allDay?`${date.replaceAll('-','')}/${addDays(date,1).replaceAll('-','')}`:
-  `${compact(new Date(malaysiaInstant(date,fields.startTime)).toISOString())}/${compact(new Date(malaysiaInstant(date,fields.endTime)).toISOString())}`;
+  `${compact(new Date(malaysiaInstant(date,fields.startTime)).toISOString())}/${compact(new Date(malaysiaInstant(eventEndDate(item),fields.endTime)).toISOString())}`;
  const url=new URL('https://calendar.google.com/calendar/r/eventedit');
  url.search=new URLSearchParams({action:'TEMPLATE',text:fields.title,dates,stz:ZONE,etz:ZONE,ctz:ZONE,location:fields.place,details:fields.note}).toString();
  return url.href;

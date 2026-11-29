@@ -14,7 +14,12 @@ A shared organizer for couples to track tasks, bills, and everyday spending. The
 1. On **Home**, tap **Add expense**. Log a coffee for RM18.50 and select Adam as the payer.
 2. Open **Finance → Expenses** to find the coffee and the updated total. Reload to see the entry persist in the same browser.
 
-To see how the app handles bills around payday, open **Finance → Paid bills → Home internet** and compare **Paid on** with **Due on**. For Chat, open **Pinned → Show in chat** to see a pinned message in context.
+To try the other flows:
+
+- **Calendar**. Open **New event** and set **Starts** to 23:30. **Ends** moves to 00:30 with the next day's date. Set your own end time to keep that duration when you move the start.
+- **Chat**. Swipe right on Adam's message, or open its options and choose **Reply**. Send a reply and tap the quote to find the original message. The **+** button opens the photo controls.
+- **Back**. Go to **Home → Finance → Calendar**, then use browser Back to reach Home. From **Bills**, Back goes to Finance first.
+- **Finance**. Open **Paid bills → Home internet** and compare **Paid on** with **Due on**.
 
 Changes stay in this browser. **Reset demo** restores the fictional starting records.
 
@@ -30,9 +35,10 @@ Open [the local demo](http://127.0.0.1:8792/) in a browser.
 
 ## Design and implementation
 
-- The HTML, CSS, and JavaScript are based on the private app's v1.31.0 release. The demo uses a local storage adapter with fictional profiles and browser-only data.
+- The HTML, CSS, and JavaScript are based on the private app's v1.32.1 release. The demo uses a local storage adapter with fictional profiles and browser-only data.
 - Finance stores amounts in integer sen and uses Malaysia dates. Paid bills are grouped by actual payment date in the dashboard. The bill's due date remains available for planning.
-- Navigation stores view snapshots in memory, preserving context as you go Back. Chat jump-to-message uses the same view logic as the original app.
+- Calendar stores local dates and times with a separate end date for overnight events. Chat saves a short quote from the original message so the reply survives a reload.
+- Navigation stores view snapshots in memory and uses the nearest parent screen for Back. Switching main tabs reuses one browser history entry when there is no Forward history to clear.
 - The separate demo service worker caches the app shell. The sample records use browser storage under the `sama-sama-demo:` prefix. The source includes the version-aware updater and tests for its genuinely waiting update and draft guard.
 - GitHub Pages serves the reviewed `public/` contents from the `gh-pages` branch. The demo loads its files relative to the project URL so its icons, manifest, and service worker stay under `/sama-sama-portfolio/`.
 

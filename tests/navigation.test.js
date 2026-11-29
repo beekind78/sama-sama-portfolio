@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createNavigation,formFingerprint,captureFocusReturn,restoreFocusReturn} from '../public/navigation.js';
+import {createNavigation,featureTrail,formFingerprint,captureFocusReturn,restoreFocusReturn} from '../public/navigation.js';
 
 test('sheet return excludes editable inputs so a closed popup cannot reopen the keyboard',()=>{for(const tagName of ['INPUT','TEXTAREA','DIV'])assert.equal(captureFocusReturn({tagName}),null);let focused=0;restoreFocusReturn(null,null,{focus(){focused++;}});assert.equal(focused,1);});
 test('sheet return resolves the original message after a live update replaces its button',()=>{let focused='',options;const old={tagName:'BUTTON',dataset:{chatMessage:'m1',revision:'1'},isConnected:false};const replacement={tagName:'BUTTON',dataset:{chatMessage:'m1',revision:'2'},closest:()=>null,focus(o){focused='message';options=o;}};restoreFocusReturn(captureFocusReturn(old),{querySelectorAll:()=>[replacement]},{focus(){focused='fallback';}});assert.equal(focused,'message');assert.deepEqual(options,{preventScroll:true});});
 test('hidden or disabled sheet origin falls back safely instead of restoring stale focus',()=>{let count=0;const old={tagName:'BUTTON',isConnected:true,disabled:true,dataset:{}};restoreFocusReturn(captureFocusReturn(old),{querySelectorAll:()=>[]},{focus(){count++;}});assert.equal(count,1);});
 
-function fixture(){
- const stack=[{state:null,url:'#home'}],queue=[],listeners=new Map();let position=0,view={page:'Home',query:'',scroll:0},reason=null,prompt=null,restores=0,unknowns=0;
+function fixture(hierarchy,initial={page:'Home',query:'',scroll:0}){
+ const stack=[{state:null,url:'#home'}],queue=[],listeners=new Map();let position=0,view=initial,reason=null,prompt=null,restores=0,unknowns=0;
  const history={scrollRestoration:'auto',replaceState(state,_,url){stack[position]={state,url};},pushState(state,_,url){stack.splice(++position);stack.push({state,url});},go(delta){queue.push(()=>{const next=position+delta;if(next>=0&&next<stack.length){position=next;listeners.get('popstate')?.({state:stack[position].state});}});}};
  const events={addEventListener:(type,fn)=>listeners.set(type,fn),removeEventListener:(type,fn)=>{if(listeners.get(type)===fn)listeners.delete(type);}};
- const nav=createNavigation({history,events,session:'test-document',capture:()=>structuredClone(view),restore:next=>{view=structuredClone(next);reason=null;restores++;},guard:()=>reason,blocked:(kind,discard,keep)=>prompt={kind,discard,keep},unknown:()=>{view={page:'Home'};unknowns++;}});
+ const nav=createNavigation({history,events,session:'test-document',capture:()=>structuredClone(view),restore:next=>{view=structuredClone(next);reason=null;restores++;},guard:()=>reason,blocked:(kind,discard,keep)=>prompt={kind,discard,keep},unknown:()=>{view={page:'Home'};unknowns++;},hierarchy});
  const flush=()=>{let count=0;while(queue.length){assert.ok(++count<30,'History must not loop');queue.shift()();}};
  return {nav,history,stack,flush,tick:()=>queue.shift()?.(),visit:(page,extra={})=>nav.visit(()=>view={page,...extra}),set:extra=>Object.assign(view,extra),get view(){return view;},get position(){return position;},get prompt(){return prompt;},get restores(){return restores;},get unknowns(){return unknowns;},reason:value=>reason=value};
 }
@@ -105,4 +105,56 @@ test('crossing a reload boundary repeatedly cannot alias different entries to in
 test('fingerprint includes text and checkbox values but ignores disabled presentation state',()=>{
  const fields=[{name:'title',value:'Hello',disabled:false},{name:'done',type:'checkbox',checked:false}];const form={querySelectorAll:()=>fields};
  const before=formFingerprint(form);fields[0].disabled=true;assert.equal(formFingerprint(form),before);fields[1].checked=true;assert.notEqual(formFingerprint(form),before);assert.equal(formFingerprint(null),null);
+});
+
+test('a primary tab switch replaces the old branch in browser Back and Forward',()=>{
+ const f=fixture(featureTrail);f.set({scroll:240});f.visit('Finance',{financeMonth:'2026-12'});f.visit('Calendar',{calendarDate:'2026-12-03'});f.flush();
+ assert.deepEqual(f.stack.map(e=>e.url),['#home','#calendar']);
+ f.history.go(-1);f.flush();assert.equal(f.view.page,'Home');assert.equal(f.view.scroll,240);
+ f.history.go(1);f.flush();assert.equal(f.view.calendarDate,'2026-12-03');
+});
+test('switching main tabs keeps Home out of the browser traversal',()=>{
+ const f=fixture(featureTrail);f.visit('Finance');
+ const go=f.history.go, traversals=[];
+ f.history.go=delta=>{traversals.push(delta);go(delta);};
+ f.visit('Calendar');f.visit('Chat',{chat:{mode:'conversation'}});
+ assert.deepEqual(traversals,[]);
+ assert.equal(f.nav.isLocked(),false);
+ assert.deepEqual(f.stack.map(e=>e.url),['#home','#chat']);
+ f.history.go(-1);f.flush();assert.equal(f.view.page,'Home');
+ f.history.go(1);f.flush();assert.equal(f.view.page,'Chat');
+});
+test('switching main tabs still drops an abandoned Forward entry',()=>{
+ const f=fixture(featureTrail);f.visit('Finance');f.visit('Bills');f.nav.back();f.flush();
+ f.visit('Calendar');f.flush();
+ assert.deepEqual(f.stack.map(e=>e.url),['#home','#calendar']);
+ f.history.go(1);f.flush();assert.equal(f.view.page,'Calendar');
+});
+test('Back from a Finance shortcut goes through Finance and restores a visited period',()=>{
+ const f=fixture(featureTrail,{page:'Bills',financeMonth:'2026-12'});
+ assert.deepEqual(f.stack.map(e=>e.url),['#home','#finance','#bills']);
+ f.history.go(-1);f.flush();assert.equal(f.view.page,'Finance');assert.equal(f.view.financeMonth,'2026-12');
+ f.set({financeMonth:'2026-11',scroll:42});f.visit('Expenses');f.nav.back();f.flush();
+ assert.equal(f.view.financeMonth,'2026-11');assert.equal(f.view.scroll,42);
+});
+test('a Notes detail closes to Notes and Planner before Home',()=>{
+ const f=fixture(featureTrail);f.visit('Notes',{noteId:'private-note'});f.flush();
+ assert.deepEqual(f.stack.map(e=>e.url),['#home','#tasks','#notes','#notes']);
+ assert.doesNotMatch(JSON.stringify(f.stack),/private-note/);
+ for(const page of ['Notes','Tasks','Home']){f.nav.back();f.flush();assert.equal(f.view.page,page);}
+});
+test('Chat Search and Pinned are siblings, and jump Back retains the saved result list',()=>{
+ const f=fixture(featureTrail);f.visit('Chat',{chat:{mode:'conversation',scroll:150,nearBottom:false}});
+ f.visit('Chat',{chat:{mode:'pins'}});f.visit('Chat',{chat:{mode:'search',search:'trip',scroll:42}});f.flush();
+ assert.equal(f.stack.length,3);
+ f.visit('Chat',{chat:{mode:'conversation',returnMode:'search',jumpTarget:'old-message'}});f.nav.back();f.flush();
+ assert.equal(f.view.chat.mode,'search');assert.equal(f.view.chat.search,'trip');assert.equal(f.view.chat.scroll,42);
+ f.history.go(-1);f.flush();assert.equal(f.view.chat.mode,'conversation');assert.equal(f.view.chat.scroll,150);
+ f.nav.back();f.flush();assert.equal(f.view.page,'Home');
+});
+test('dirty native Back keeps the form until discard, then returns to the active Calendar',()=>{
+ const f=fixture(featureTrail);f.visit('Finance');f.visit('Calendar',{calendarDate:'2026-12-03'});f.flush();f.nav.openSheet();f.reason('dirty');
+ f.history.go(-1);f.flush();assert.equal(f.prompt.kind,'dirty');assert.equal(f.position,2);f.prompt.keep();
+ f.history.go(-1);f.flush();f.prompt.discard();f.flush();assert.equal(f.position,1);assert.equal(f.view.calendarDate,'2026-12-03');
+ f.history.go(-1);f.flush();assert.equal(f.view.page,'Home');
 });
