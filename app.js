@@ -8,7 +8,7 @@ import {VACCINE_SOURCE,vaccineTemplate,validateVaccine,vaccineGroup,vaccineTitle
 import {GROWTH_METRICS,growthMetric,growthNumber,validateGrowth,sortedGrowth,latestGrowth,growthMatch,growthGroups,growthChartData} from './growth.js';
 import {FEED_TYPES,DIAPER_TYPES,BABY_KINDS,canMeasureFeed,malaysiaInput,parseBabyTime,validateBaby,babyAge,durationText,sinceText,validateBabyLog,activeBabySleep,sortedBabyLogs,babyLogTitle,babyLogMatch,lastBabyEntry,babyLogGroups} from './baby.js';
 import {esc, dayKey, daysTogether, millis, weekStart, taskGroup, friendlyError, validateTask, safeError, validDate, settingsPatch} from './core.js';
-import {EVENT_TYPES, EVENT_ICONS, babyAppointmentGroups, babyAppointmentMatch, validateEvent, addDays, monthInfo, shiftMonth, shiftCalendarWeek, eventPlaceLink, eventsInRange, nextOccurrence, selectedOccurrence, nextAppointment, googleCalendarLink} from './calendar.js';
+import {EVENT_TYPES, EVENT_ICONS, DEFAULT_EVENT_MINUTES, babyAppointmentGroups, babyAppointmentMatch, validateEvent, addDays, monthInfo, shiftMonth, shiftCalendarWeek, eventPlaceLink, eventsInRange, eventDuration, shiftEventEnd, eventEndDate, eventLastDate, nextOccurrence, selectedOccurrence, nextAppointment, googleCalendarLink} from './calendar.js';
 import {validMonth, validateBill, billForMonth, billsForMonth, billTotals, searchBills} from './bills.js';
 import {EXPENSE_CATEGORIES, validateExpense, validateIncome, sortedExpenses, moneyEntriesForMonth, expensesForMonth, expenseSummary} from './expenses.js';
 import {cashFlowForPeriod,currentFinanceMonth,financePeriod,matchingBillExpense,paidBillsForPeriod} from './finance.js';
@@ -21,7 +21,7 @@ import {validateMemoryDetails,validateMemory,validateAlbum,checkMemoryAlbum,memo
 import {icon} from './icons.js';
 import {filterTasks,filterNotes,noteMatch,chooseJournalPins,journalToday} from './planner.js';
 import {createUpdater} from './updates.js';
-import {createNavigation,formFingerprint,captureFocusReturn,restoreFocusReturn} from './navigation.js';
+import {createNavigation,featureTrail,formFingerprint,captureFocusReturn,restoreFocusReturn} from './navigation.js';
 import {mountViewport} from './viewport.js';
 import {mountPageSwipe} from './swipe.js';
 import {mountSheet,beginSheetSave} from './sheets.js';
@@ -31,7 +31,7 @@ import {photoReference,samePhoto} from './media-model.js';
 import {backupParts,buildBackupPart,requiredPhotos} from './backup.js';
 import {RESTOCK_CATEGORIES, RESTOCK_SUGGESTIONS, validateRestock, shopLinkInfo, sortedRestock, restockMatches, restockMatch, restockGroups,restockLocation,restockItemsFor,validateRestockTrip,restockTripMatch,activeRestockTrips,preferredRestockTrip} from './restock.js';
 
-const APP_VERSION='1.31.1';
+const APP_VERSION='1.32.1';
 const root=document.getElementById('ols-preview'), main=document.getElementById('ols-main'), nav=document.getElementById('ols-nav');
 const fab=document.getElementById('ols-fab'), overlay=document.getElementById('ols-overlay'), connection=document.getElementById('connection');
 const pages=['Home','Finance','Planner','Tasks','Restock','Calendar','More','Settings','Chat','Baby','Bills','Expenses','Income','Wishlist','Savings','Notes','Recipes','Memories'];
@@ -104,12 +104,12 @@ function navigationBlocked(reason,discard,keep){
 }
 function ensureNavigation(){
  if(navigation||phase!=='ready')return navigation;
- navigation=createNavigation({history,events:window,session:crypto.randomUUID(),capture:captureView,restore:restoreView,
+ navigation=createNavigation({history,events:window,session:crypto.randomUUID(),capture:captureView,restore:restoreView,hierarchy:featureTrail,
   guard:()=>sheetBusy?'saving':draftDirty()?'dirty':null,blocked:navigationBlocked,
   unknown:()=>{financePaidOpen=false;taskSearchOpen=false;calendarExpanded=false;closeSheetLocal();restockTab='needed';restockQuery='';restockScreen='overview';restockTripId=null;restockShortcutsExpanded=false;homeSearchOpen=false;babyTab='daily';growthQuery='';growthMetricKey='weightKg';vaccineQuery='';milestoneQuery='';documentQuery='';appointmentQuery='';memoryId=null;memoryAlbum='all';memoryQuery='';noteId=recipeId=savingsGoalId=null;query=taskQuery=noteQuery=recipeQuery='';page=pages.find(p=>p.toLowerCase()===location.hash.slice(1).toLowerCase())||'Home';if(page==='Planner')page='Tasks';if(page==='Restock')({restockScreen,restockTripId}=restockLanding());restoringView=true;render();restoringView=false;main.scrollTop=0;},
    changed:()=>{refreshBackLabels();appUpdater?.refresh();}});return navigation;
 }
-function backLabel(){const previous=navigation?.previous();if(previous?.page==='Restock')return previous.restockScreen==='trip'?(data.restockTrips.find(t=>t.id===previous.restockTripId)?.title||'Trip'):previous.restockScreen==='kitchen'?'Kitchen & Dry':previous.restockScreen==='existing'?'Existing items':previous.restockScreen==='shopee'?'Shopee':previous.restockScreen==='shortcuts'?'Our shortcuts':'Restock';if(previous?.page==='Baby')return previous.babyTab==='appointments'?'Appointments':previous.babyTab==='documents'?'Documents':previous.babyTab==='albums'?'Baby Albums':previous.babyTab==='milestones'?'Milestones':previous.babyTab==='vaccines'?'Vaccines':previous.babyTab==='growth'?'Growth':'Daily Log';return previous?.page==='Home'&&previous.query?'Search':previous?.page||backPage();}
+function backLabel(){const previous=navigation?.previous();if(previous?.page==='Restock')return previous.restockScreen==='trip'?(data.restockTrips.find(t=>t.id===previous.restockTripId)?.title||'Trip'):previous.restockScreen==='kitchen'?'Kitchen & Dry':previous.restockScreen==='existing'?'Existing items':previous.restockScreen==='shopee'?'Shopee':previous.restockScreen==='shortcuts'?'Our shortcuts':'Restock';if(previous?.page==='Baby')return previous.babyTab==='appointments'?'Appointments':previous.babyTab==='documents'?'Documents':previous.babyTab==='albums'?'Baby Albums':previous.babyTab==='milestones'?'Milestones':previous.babyTab==='vaccines'?'Vaccines':previous.babyTab==='growth'?'Growth':'Daily Log';if(previous?.page==='Tasks')return 'Planner';return previous?.page==='Home'&&(previous.homeSearchOpen||previous.query)?'Search':previous?.page||backPage();}
 function backButton(){return `<button class="ols-text-btn" data-action="back" aria-label="Back to ${esc(backLabel())}">‹ ${esc(backLabel())}</button>`;}
 // History commits after the view renders. Update its small label, not the whole page.
 function refreshBackLabels(){const label=backLabel();main.querySelectorAll('[data-action="back"]').forEach(button=>{button.textContent=`‹ ${label}`;button.setAttribute('aria-label',`Back to ${label}`);});}
@@ -188,7 +188,7 @@ function appearance(){
 }
 function setTheme(value){theme=value;try{localStorage.setItem('sama-sama-demo:theme',value);}catch{}appearance();render();}
 function connectionState(){connection.hidden=phase!=='ready'||(navigator.onLine&&!authRefreshing&&!fromCache);connection.textContent=!navigator.onLine?'You’re offline. Reconnect to sign in or save changes.':authRefreshing?'Checking your sign-in. Your open form is safe.':'Reconnecting to our shared space…';}
-const backPage=()=>['Bills','Expenses','Savings'].includes(page)?'Finance':page==='Notes'?'Tasks':'Home';
+const backPage=()=>['Bills','Expenses','Income','Savings'].includes(page)?'Finance':page==='Notes'?'Tasks':'Home';
 const appBrand = () => '<div class="app-brand"><span class="app-logo-mark" aria-hidden="true"></span><span class="app-wordmark">sama-sama</span></div>';
 const heading=(title,sub='',back=false)=>`<header class="ols-top"><div>${back?backButton():appBrand()}<h1>${esc(title)}</h1>${sub?`<p class="ols-sub">${esc(sub)}</p>`:''}</div><button class="ols-round" data-action="theme" aria-label="Switch light or dark appearance">${icon(root.dataset.theme==='dark'?'sun':'moon')}</button></header>`;
 function showLogin(){
@@ -398,11 +398,19 @@ function refreshChatBadge(){
  button.setAttribute('aria-label',unread?'Chat, unread messages':'Chat');
 }
 function homeChat(){const last=chatView?.latest;return `<button class="ols-panel home-chat" id="home-chat" data-page="Chat"><span class="ols-icon-tile">${icon('chat')}</span><span><b>Chat with my partner</b><span class="ols-meta">${last?esc((last.senderId===user?.uid?'You: ':'')+chatPreview(last).slice(0,100)):'A little hello, just for us.'}</span></span>${icon('right')}</button>`;}
-function chatDetail(message){if(!message)return;const r=message;sheet(r.photo?'Photo message':'Message',`${r.photo?'<p class="quiet">A photo shared in our chat.</p>':''}<div class="note-body">${esc(r.text)}</div>${meta(profileName(r.senderId),timeText(r.createdAt),r.editedAt?'Edited':'',chatIsRead(r)?'Read':'Sent')}<div class="ols-actions">${r.senderId===user?.uid?`<button class="ols-primary" data-chat-edit="${esc(r.id)}">${r.photo?'Edit caption':'Edit message'}</button>`:''}<button class="ols-secondary" data-chat-pin="${esc(r.id)}" data-value="${!r.pinned}" data-revision="${r.pinRevision}">${r.pinned?'Unpin message':'Pin message'}</button></div>`);}
+function chatDetail(message){
+ if(!message)return;const r=message;
+ sheet(r.photo?'Photo message':'Message',`${r.photo?'<p class="quiet">A photo shared in our chat.</p>':''}<div class="note-body">${esc(r.text)}</div>${meta(profileName(r.senderId),timeText(r.createdAt),r.editedAt?'Edited':'',chatIsRead(r)?'Read':'Sent')}<div class="ols-actions"><button class="ols-primary" type="button" data-chat-reply>Reply</button>${r.senderId===user?.uid?`<button class="ols-secondary" data-chat-edit="${esc(r.id)}">${r.photo?'Edit caption':'Edit message'}</button>`:''}<button class="ols-secondary" data-chat-pin="${esc(r.id)}" data-value="${!r.pinned}" data-revision="${r.pinRevision}">${r.pinned?'Unpin message':'Pin message'}</button></div>`);
+ overlay.querySelector('[data-chat-reply]')?.addEventListener('click',()=>{
+  if(sheetBusy||navigation?.isLocked())return;
+  closeSheet();chatView?.replyTo(r.id,false);
+ });
+}
 function editChatForm(id){const r=chatView?.find(id);if(!r||r.senderId!==user?.uid){toast('You can edit only your own messages.');return;}sheet(r.photo?'Edit photo caption':'Edit our message',`<label class="ols-field">${r.photo?'Caption (optional)':'Message'}<textarea name="text" rows="5" maxlength="4000" ${r.photo?'':'required'}>${esc(r.text)}</textarea></label><p class="quiet">The message will show Edited. Its read tick updates when your partner sees the new ${r.photo?'caption':'text'}.</p>`,f=>backend.editChat(id,chatContent(f.get('text'),r.photo).text,r.revision));}
 function chatPhotoForm(file){
  if(phase!=='ready'||!chatView||!file||!overlay.hidden||page!=='Chat')return;let editor;const view=chatView;
- sheet('Send photo',`<div id="chat-photo-editor"></div><label class="ols-field">Caption (optional)<textarea name="caption" rows="3" maxlength="4000" placeholder="A little something about this photo…"></textarea></label><p class="quiet">Preview first, then Send. Your original photo stays in Photos.</p>`,async f=>{
+ const reply=view.replyDraft,replyLabel=reply?.senderId===user?.uid?'yourself':reply?profileName(reply.senderId):'';
+ sheet('Send photo',`${reply?`<div class="chat-photo-reply"><strong>Replying to ${esc(replyLabel)}</strong><span>${esc(reply.photo?(reply.text?'Photo · '+reply.text:'Photo'):reply.text)}</span></div>`:''}<div id="chat-photo-editor"></div><label class="ols-field">Caption (optional)<textarea name="caption" rows="3" maxlength="4000" placeholder="A little something about this photo…"></textarea></label><p class="quiet">Preview first, then Send. Your original photo stays in Photos.</p>`,async f=>{
   const gen=generation,blob=await editor.prepared();if(gen!==generation||view!==chatView)throw safeError('Your sign-in changed.');view.sendPhoto(blob,f.get('caption'));return {toastText:'Sending your photo…'};
  });const target=overlay.querySelector('#chat-photo-editor');if(!target)return;
  editor=mountPhotoEditor(target,null,'chat',media,file);sheetCleanup=()=>editor.dispose();overlay.querySelector('[type=submit]').textContent='Send';sheetBaseline=formFingerprint(overlay.querySelector('form'));
@@ -1497,12 +1505,18 @@ function confirmIncomeRemoval(id,revision){
    <p class="ols-note completion-note">This entry will leave your monthly totals. You can undo or restore it later.</p>
    <div class="ols-actions"><button class="ols-secondary" data-action="close">Cancel</button><button class="ols-primary" data-confirm-income="${esc(id)}" data-revision="${revision}">Remove income</button></div>`);
 }
-const eventTime=e=>e.allDay?'All day':`${e.startTime}–${e.endTime}`;
+function eventTime(event){
+ if(event.allDay)return 'All day';
+ const end=eventEndDate(event),overnight=end!==(event.occurrenceDate||event.date);
+ const endLabel=overnight?end==='2101-01-01'?'1 Jan 2101':dateText(end):'';
+ return `${event.startTime}–${event.endTime}${endLabel?' · Ends '+endLabel:''}`;
+}
 function eventRow(e){const place=eventPlaceLink(e.place)?'Location link':e.place;return `<div class="ols-row event-row"><span class="ols-icon-tile">${icon(EVENT_ICONS[e.type]||'calendar')}</span><button class="row-open ols-row-content" data-event="${esc(e.id)}" data-date="${esc(e.occurrenceDate||e.date)}" aria-label="View ${esc(e.title)}, ${esc(dateText(e.occurrenceDate||e.date))}"><b>${esc(e.title)}</b>${meta(dateText(e.occurrenceDate||e.date),eventTime(e),e.cancelled?'Cancelled':e.type,e.type==='Appointment'&&e.showInBaby===true?'Baby':'',e.repeat==='yearly'?'Yearly':'')}${place?`<span class="restock-note">${esc(place)}</span>`:''}</button>${icon('right')}</div>`;}
 function timeline(which){
  const today=dayKey(),start=which==='today'?today:addDays(today,1),end=which==='today'?today:addDays(today,2);
  const tasks=sortedTasks().filter(t=>which==='today'?!t.done&&t.dueDate===today:taskGroup(t,today)==='Coming up').map(t=>({kind:'task',date:t.dueDate,time:'',record:t}));
- const events=eventsInRange(data.events,start,end).map(e=>({kind:'event',date:e.occurrenceDate,time:e.allDay?'':e.startTime,record:e}));
+ const events=eventsInRange(data.events,start,end).filter(e=>which==='today'||e.occurrenceDate>=start)
+  .map(e=>({kind:'event',date:e.occurrenceDate<start?start:e.occurrenceDate,time:e.allDay||e.occurrenceDate<start?'':e.startTime,record:e}));
  const months=new Set([start.slice(0,7),end.slice(0,7)]),bills=[...months].flatMap(m=>billsForMonth(data.bills,data.billRecords,m)).filter(b=>!b.paid&&b.dueDate>=start&&b.dueDate<=end).map(b=>({kind:'bill',date:b.dueDate,time:'',record:b}));
  const vaccines=vaccinesInRange(data.babyVaccines,data.baby,start,end).map(r=>({kind:'vaccine',date:r.dueDate,time:r.time,record:r}));
  const priority=item=>Number(which==='today'&&item.kind==='task'&&item.record.priority===true);
@@ -1524,11 +1538,11 @@ function calendarRecords(start,end){
 function calendarPage(){
  const month=monthInfo(calendarMonth),today=dayKey(),monday=weekStart(calendarDate);
  const week=Array.from({length:7},(_,i)=>addDays(monday,i)),validWeek=week.filter(validDate);
- const events=calendarRecords(month.first,month.last),selected=events.filter(e=>e.occurrenceDate===calendarDate);
+ const events=calendarRecords(month.first,month.last),selected=events.filter(e=>e.occurrenceDate<=calendarDate&&eventLastDate(e)>=calendarDate);
  const cancelled=data.events.filter(e=>e.cancelled).sort((a,b)=>a.title.localeCompare(b.title));
  const from=validWeek[0],to=validWeek.at(-1);
  const visibleRecords=calendarExpanded||from>=month.first&&to<=month.last?events:calendarRecords(from,to);
- const dates=new Set(visibleRecords.map(e=>e.occurrenceDate));
+ const dates=new Set(visibleRecords.flatMap(e=>[e.occurrenceDate,eventLastDate(e)]));
  const dayButton=date=>{
   if(!validDate(date))return '<span></span>';
   const selected=date===calendarDate,hasEvents=dates.has(date),outside=!date.startsWith(calendarMonth.slice(0,7));
@@ -1570,21 +1584,53 @@ function eventDetail(id,date){
  if(!item){toast('This event date changed. Open its latest record.');return;}
  const placeLink=eventPlaceLink(record.place);
  let link='';if(!record.cancelled){try{link=googleCalendarLink(record,item.occurrenceDate);}catch{}}
- sheet(record.cancelled?'Cancelled event':'Event',`<h3>${esc(record.title)}</h3>${meta(dateText(item.occurrenceDate),eventTime(record),record.type,record.type==='Appointment'&&record.showInBaby===true?'Baby':'',record.repeat==='yearly'?'Yearly':'')}${placeLink?`<a class="ols-text-btn event-location" href="${esc(placeLink)}" target="_blank" rel="noopener noreferrer">Open location ${icon('arrow')}</a>`:record.place?`<p class="list-note">${esc(record.place)}</p>`:''}<p class="list-note">${esc(record.note)}</p>${record.repeat==='yearly'?`<p class="ols-note completion-note">Editing or cancelling changes the whole yearly series. The original date is ${esc(dateText(record.date))}. A 29 February event falls on 28 February in other years.</p>`:''}${record.cancelled?`<p class="ols-note completion-note">Cancelled by ${esc(record.cancelledName||profileName(record.cancelledBy))}. Restore it to put it back on our calendar.</p>`:`<button class="ols-primary" data-edit-event="${esc(id)}">Edit event</button>`}<button class="ols-secondary event-state" data-event-state="${esc(id)}" data-cancelled="${!record.cancelled}" data-revision="${record.revision}">${record.cancelled?'Restore event':'Cancel event'}</button>${link?`<div class="calendar-copy"><p class="ols-note">Open Google Calendar with this date’s details. Review and Save there to keep a separate copy. Later edits here won’t update that copy.</p><a class="ols-text-btn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('calendar')} Add to Google Calendar</a></div>`:''}`);
+ sheet(record.cancelled?'Cancelled event':'Event',`<h3>${esc(record.title)}</h3>${meta(dateText(item.occurrenceDate),eventTime(item),record.type,record.type==='Appointment'&&record.showInBaby===true?'Baby':'',record.repeat==='yearly'?'Yearly':'')}${placeLink?`<a class="ols-text-btn event-location" href="${esc(placeLink)}" target="_blank" rel="noopener noreferrer">Open location ${icon('arrow')}</a>`:record.place?`<p class="list-note">${esc(record.place)}</p>`:''}<p class="list-note">${esc(record.note)}</p>${record.repeat==='yearly'?`<p class="ols-note completion-note">Editing or cancelling changes the whole yearly series. The original date is ${esc(dateText(record.date))}. A 29 February event falls on 28 February in other years.</p>`:''}${record.cancelled?`<p class="ols-note completion-note">Cancelled by ${esc(record.cancelledName||profileName(record.cancelledBy))}. Restore it to put it back on our calendar.</p>`:`<button class="ols-primary" data-edit-event="${esc(id)}">Edit event</button>`}<button class="ols-secondary event-state" data-event-state="${esc(id)}" data-cancelled="${!record.cancelled}" data-revision="${record.revision}">${record.cancelled?'Restore event':'Cancel event'}</button>${link?`<div class="calendar-copy"><p class="ols-note">Open Google Calendar with this date’s details. Review and Save there to keep a separate copy. Later edits here won’t update that copy.</p><a class="ols-text-btn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${icon('calendar')} Add to Google Calendar</a></div>`:''}`);
 }
-function syncEventTimes(){
- const allDay=overlay.querySelector('[name="allDay"]')?.checked;
- for(const name of ['startTime','endTime']){const input=overlay.querySelector(`[name="${name}"]`);if(input){input.required=!allDay;input.closest('label').hidden=!!allDay;}}
+function eventSchedule(original){
+ const date=esc(original.date),endDate=esc(eventEndDate(original)),allDay=original.allDay;
+ return `<fieldset class="event-schedule" data-event-schedule>
+  <legend class="sr-only">Event schedule</legend>
+  <div class="event-schedule-row"><span>Starts</span><input type="date" name="date" aria-label="Start date" value="${date}" min="1900-01-01" max="2100-12-31" required><input type="time" name="startTime" aria-label="Start time" value="${esc(original.startTime||'09:00')}" ${allDay?'hidden disabled':'required'}></div>
+  <div class="event-schedule-row" data-event-ends ${allDay?'hidden':''}><span>Ends</span><input type="date" name="endDate" aria-label="End date" value="${endDate}" min="${date}" max="${addDays(original.date,1)}" ${allDay?'disabled':'required'}><input type="time" name="endTime" aria-label="End time" value="${esc(original.endTime||'10:00')}" ${allDay?'disabled':'required'}></div>
+  <label class="event-schedule-row event-all-day">All day <input type="checkbox" name="allDay" ${allDay?'checked':''}></label>
+  <p class="event-schedule-note quiet"><span>Malaysia time</span><span data-event-duration aria-live="polite"></span></p>
+ </fieldset>`;
+}
+function bindEventSchedule(form){
+ const schedule=form?.querySelector('[data-event-schedule]');if(!schedule)return;
+ const {date,startTime,endDate,endTime,allDay}=form.elements;
+ const ends=schedule.querySelector('[data-event-ends]'),durationLabel=schedule.querySelector('[data-event-duration]');
+ const displayedDuration=()=>eventDuration(date.value,startTime.value,endDate.value,endTime.value);
+ let duration=displayedDuration()||DEFAULT_EVENT_MINUTES;
+ function updateSchedule(){
+  startTime.hidden=ends.hidden=allDay.checked;
+  for(const input of [startTime,endDate,endTime]){input.disabled=allDay.checked;input.required=!allDay.checked;}
+  if(validDate(date.value)){endDate.min=date.value;endDate.max=addDays(date.value,1);}
+  const minutes=displayedDuration();
+  const note=allDay.checked?'':minutes?`${durationText(minutes*60000)}${date.value!==endDate.value?' · Ends next day':''}`:'Check the end date and time';
+  if(durationLabel.textContent!==note)durationLabel.textContent=note;
+ }
+ function changeTime({target}){
+  if(target===date||target===startTime){
+   const latest=shiftEventEnd(date.value,startTime.value,duration);
+   if(latest){endDate.value=latest.endDate;endTime.value=latest.endTime;}
+  }
+  if(target===endDate||target===endTime)duration=displayedDuration()||duration;
+  updateSchedule();
+ }
+ schedule.addEventListener('input',changeTime);
+ schedule.addEventListener('change',changeTime);
+ updateSchedule();
 }
 function eventForm(id,forBaby=false){
  if(phase!=='ready')return;
  const item=id?data.events.find(e=>e.id===id):null;
  if(id&&(!item||item.cancelled)){toast('Open an active event before editing.');return;}
  const original=item||{title:'',date:forBaby?dayKey():calendarDate,showInBaby:forBaby,type:'Appointment',repeat:'none',allDay:false,startTime:'09:00',endTime:'10:00'},recordId=item?.id||backend.newEventId(),revision=item?.revision??null;
- sheet(item?'Edit event':'New event',field('What’s the plan?','title','text',original.title,'required maxlength="160" autocomplete="off"')+field('Date','date','date',original.date,'required min="1900-01-01" max="2100-12-31"')+`<label class="checkbox-label"><input type="checkbox" name="allDay" ${original.allDay?'checked':''}> All day</label><div class="ols-grid2">${field('Start time','startTime','time',original.startTime||'09:00','required')}${field('End time','endTime','time',original.endTime||'10:00','required')}</div><p class="quiet">Times follow Malaysia. Timed events start and finish on the same day.</p><div class="ols-grid2"><label class="ols-field">Type<select name="type">${EVENT_TYPES.map(type=>`<option ${type===original.type?'selected':''}>${type}</option>`).join('')}</select></label><label class="ols-field">Repeat<select name="repeat"><option value="none" ${original.repeat==='none'?'selected':''}>Doesn’t repeat</option><option value="yearly" ${original.repeat==='yearly'?'selected':''}>Every year</option></select></label></div>`+`<label class="ols-field" id="event-baby-field">Show in Baby<select name="showInBaby"><option value="true" ${original.showInBaby===true?'selected':''}>Yes</option><option value="false" ${original.showInBaby!==true?'selected':''}>No</option></select></label><p class="quiet">Appointments marked Yes also appear in Baby. Both views share this one event. Changing the type hides it from Baby.</p>`+field('Place (optional)','place','text',original.place||'','maxlength="240"')+`<label class="ols-field">A little note<textarea name="note" maxlength="2000">${esc(original.note||'')}</textarea></label><p class="quiet">For yearly events, changes apply to every year. We use 28 February when a year has no 29 February. Push reminders are coming later.</p>`,async form=>{
+ sheet(item?'Edit event':'New event',field('What’s the plan?','title','text',original.title,'required maxlength="160" autocomplete="off"')+eventSchedule(original)+`<div class="ols-grid2"><label class="ols-field">Type<select name="type">${EVENT_TYPES.map(type=>`<option ${type===original.type?'selected':''}>${type}</option>`).join('')}</select></label><label class="ols-field">Repeat<select name="repeat"><option value="none" ${original.repeat==='none'?'selected':''}>Doesn’t repeat</option><option value="yearly" ${original.repeat==='yearly'?'selected':''}>Every year</option></select></label></div>`+`<label class="ols-field" id="event-baby-field">Show in Baby<select name="showInBaby"><option value="true" ${original.showInBaby===true?'selected':''}>Yes</option><option value="false" ${original.showInBaby!==true?'selected':''}>No</option></select></label><p class="quiet">Appointments marked Yes also appear in Baby. Both views share this one event. Changing the type hides it from Baby.</p>`+field('Place (optional)','place','text',original.place||'','maxlength="240"')+`<label class="ols-field">A little note<textarea name="note" maxlength="2000">${esc(original.note||'')}</textarea></label><p class="quiet">For yearly events, changes apply to every year. We use 28 February when a year has no 29 February. Push reminders are coming later.</p>`,async form=>{
   const input={...Object.fromEntries(form),allDay:form.has('allDay'),showInBaby:form.get('type')==='Appointment'&&form.get('showInBaby')==='true'};try{validateEvent(input);}catch(e){throw safeError(e.message);}
   await backend.saveEvent(recordId,input,revision);
- });syncEventTimes();syncEventBaby();sheetBaseline=formFingerprint(overlay.querySelector('form'));
+ });const form=overlay.querySelector('form');bindEventSchedule(form);syncEventBaby();sheetBaseline=formFingerprint(form);
 }
 function confirmEventState(id,cancelled,revision){
  const event=data.events.find(e=>e.id===id);if(!event)return;
@@ -1849,7 +1895,7 @@ fab.addEventListener('click',()=>{
 main.addEventListener('input',event=>{if(event.target.id==='restock-search'){restockQuery=event.target.value;render();return;}if(event.target.id==='home-search'){query=event.target.value;renderSearch();}else if(event.target.id==='appointment-search'){appointmentQuery=event.target.value;render();}else if(event.target.id==='document-search'){documentQuery=event.target.value;render();}else if(event.target.id==='baby-album-search'){babyAlbumQuery=event.target.value;render();}else if(event.target.id==='milestone-search'){milestoneQuery=event.target.value;render();}else if(event.target.id==='vaccine-search'){vaccineQuery=event.target.value;render();}else if(event.target.id==='growth-search'){growthQuery=event.target.value;render();}else if(event.target.id==='baby-search'){babyQuery=event.target.value;render();}else if(event.target.id==='task-search'){taskQuery=event.target.value;render();}else if(event.target.id==='memories-search'){memoryQuery=event.target.value;memoriesListContext={scroll:0,anchor:null,offset:0};render();}else if(event.target.id==='recipes-search'){recipeQuery=event.target.value;recipesListContext={scroll:0,anchor:null,offset:0};render();}else if(event.target.id==='notes-search'){noteQuery=event.target.value;render();}});
 main.addEventListener('toggle',event=>{if(event.target.dataset?.group)closingGroups.set(event.target.dataset.group,event.target.open);},true);
 main.addEventListener('change',e=>{if(e.target.id==='expense-month'&&validMonth(e.target.value)){expenseMonth=e.target.value;render();}if(e.target.id==='bill-month'&&validMonth(e.target.value)){billMonth=e.target.value;render();}if(e.target.id==='calendar-month'&&validDate(e.target.value+'-01')){setCalendarDate(e.target.value+'-01');render();}});
-overlay.addEventListener('change',e=>{if(e.target.name==='allDay')syncEventTimes();if(e.target.name==='type')syncEventBaby();if(e.target.dataset.billType!==undefined)refreshBillType(e.target.value);if(e.target.dataset.paymentBill){const item=currentBill(e.target.dataset.paymentBill,e.target.dataset.month);const select=overlay.querySelector('[name="linkedExpenseId"]');if(item&&select)select.innerHTML=billExpenseOptions(item,e.target.value,select.value);}});
+overlay.addEventListener('change',e=>{if(e.target.name==='type')syncEventBaby();if(e.target.dataset.billType!==undefined)refreshBillType(e.target.value);if(e.target.dataset.paymentBill){const item=currentBill(e.target.dataset.paymentBill,e.target.dataset.month);const select=overlay.querySelector('[name="linkedExpenseId"]');if(item&&select)select.innerHTML=billExpenseOptions(item,e.target.value,select.value);}});
 overlay.addEventListener('click',e=>{if(e.target===overlay)requestCloseSheet();});
 document.addEventListener('keydown',e=>{if(overlay.hidden)return;if(e.key==='Escape'){e.preventDefault();requestCloseSheet();}if(e.key==='Tab'){const items=[...overlay.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]')].filter(e=>!e.hidden&&!e.closest('[hidden]'));if(!items.length){e.preventDefault();return;}const first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
 function networkChanged(){
