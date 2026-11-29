@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#fff5f8">
+  <meta name="description" content="An interactive sample of a shared organizer for two people.">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="sama-sama">
+  <title>sama-sama portfolio demo</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/design.css">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div id="ols-preview" data-theme="light">
+    <div class="ols-phone">
+      <div class="demo-bar"><span>Sample data</span><button type="button" class="ols-text-btn" data-action="reset-demo">Reset demo</button></div>
+      <div id="connection" class="connection" role="status" hidden></div>
+      <div id="update-notice" class="update-notice" role="status" hidden><span id="update-message">Update available</span><button type="button" data-action="update-app">Update now</button></div>
+      <main id="ols-main" class="ols-main" tabindex="-1">
+        <div class="welcome loading"><img src="/icons/icon-192.png" class="brand-icon" alt=""><h1 class="app-wordmark">sama-sama</h1><p class="ols-sub">Getting sama-sama ready…</p></div>
+      </main>
+      <nav id="ols-nav" class="ols-nav" aria-label="Main navigation" hidden></nav>
+      <button id="ols-fab" class="ols-primary ols-fab" hidden>+ New task</button>
+      <div id="ols-overlay" class="ols-overlay" hidden></div>
+      <div id="ols-toast" class="ols-toast" role="status" hidden></div>
+    </div>
+  </div>
+  <noscript><p>Please turn on JavaScript in your browser to open sama-sama.</p></noscript>
+</body>
+</html>
