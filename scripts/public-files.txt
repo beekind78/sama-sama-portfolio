@@ -64,6 +64,7 @@ public/wishlist.js
 scripts/check_snapshot.py
 scripts/public-files.txt
 scripts/serve.py
+tests/calendar.test.js
 tests/chat.test.js
 tests/demo-data.test.js
 tests/finance.test.js

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chatContent,chatPhoto,chatPreview,chatText,chatHighlight,chatOrder,chatVisibleProgress,chatMatches,chatIsRead,planChatSend,planChatEdit,planChatPin,planChatRead} from '../public/chat.js';
+import {chatContent,chatPhoto,chatPreview,chatText,chatHighlight,chatOrder,chatVisibleProgress,chatMatches,chatIsRead,chatReply,chatReplyFrom,planChatSend,planChatEdit,planChatPin,planChatRead} from '../public/chat.js';
 const message=()=>({...planChatSend(null,'maya','Hello'),id:'a',createdAt:{seconds:100},editedAt:null});
 test('search highlight preserves text and escapes markup around and inside literal matches',()=>{assert.equal(chatHighlight('<img> Hello & HELLO','hello'),'&lt;img&gt; <mark>Hello</mark> &amp; <mark>HELLO</mark>');assert.equal(chatHighlight('<b>hi</b>','<b>'),'<mark>&lt;b&gt;</mark>hi&lt;/b&gt;');assert.equal(chatHighlight('a+b aab','a+b'),'<mark>a+b</mark> aab');assert.equal(chatHighlight('hello',' '),'hello');});
 test('search highlight treats punctuation, brackets and emoji as literal content',()=>{for(const text of ['[a]','.*','(x)','a\\b','♡'])assert.equal(chatHighlight('before '+text+' after',text),'before <mark>'+text+'</mark> after');});
@@ -20,3 +20,21 @@ test('photo content rejects invalid metadata, remote links and oversized caption
 test('photo send retry compares both text and immutable attachment',()=>{const m=planChatSend(null,'maya','',photo);assert.equal(planChatSend(m,'maya','',photo),null);assert.throws(()=>planChatSend(m,'maya',''));assert.throws(()=>planChatSend(m,'maya','',{...photo,path:'media/maya/'+'b'.repeat(64)+'.jpg'}));assert.throws(()=>planChatSend(null,'adam','',photo));});
 test('only the sender can edit or clear a photo caption while preserving the photo',()=>{const m=planChatSend(null,'maya','Caption',photo),copy=structuredClone(m);assert.equal(planChatEdit(m,'maya','',1).text,'');assert.throws(()=>planChatEdit(m,'adam','',1));assert.throws(()=>planChatEdit(m,'maya','Next',2));assert.equal('photo' in planChatEdit(m,'maya','Next',1),false);assert.deepEqual(m,copy);});
 test('old text-only messages still reject an empty edit and support old-style retry',()=>{const m=message();assert.throws(()=>planChatEdit(m,'maya','',1));assert.equal(planChatSend(m,'maya','Hello'),null);assert.equal('photo' in m,false);});
+
+test('replies quote a real message and bound Unicode snippets without splitting emoji',()=>{
+ const original={id:'old',senderId:'adam',text:'🙂'.repeat(121)};
+ const saved=planChatSend(null,'maya','Reply',null,'old',original);
+ assert.deepEqual(chatReply(saved),{messageId:'old',senderId:'adam',text:'🙂'.repeat(120),photo:false});
+ assert.equal(chatReplyFrom({...original,id:'wrong/path'}),null);
+ assert.equal(chatReply({reply:{...saved.reply,text:original.text}}),null);
+ assert.throws(()=>planChatSend(null,'maya','Reply',null,'different',original),/original message is unavailable/);
+});
+test('reply retries keep the target identity and support a photo-only original',()=>{
+ const original={...message(),text:'',photo};
+ const saved=planChatSend(null,'adam','Nice photo',null,'a',original);
+ assert.deepEqual(saved.reply,{messageId:'a',senderId:'maya',text:'',photo:true});
+ assert.equal(planChatSend(saved,'adam','Nice photo',null,'a'),null);
+ assert.throws(()=>planChatSend(saved,'adam','Nice photo'));
+ assert.throws(()=>planChatSend(saved,'adam','Nice photo',null,'different'));
+ assert.equal('reply' in planChatEdit(saved,'adam','Edited',1),false);
+});

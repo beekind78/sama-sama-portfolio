@@ -1,4 +1,14 @@
-# Local portfolio verification
+# Portfolio verification
+
+## Calendar, Chat Reply, and Back
+
+- The demo suite passed 75 Node.js tests. It covers custom event duration, midnight and year boundaries, old same-day events, reply storage and retries, and hierarchical browser history.
+- Sixteen independent Chromium and WebKit journeys at 320 and 390 CSS pixels exercised Calendar, Chat, Back, and Finance under `/sama-sama-portfolio/`. The tests saved and reopened an overnight event and a quoted photo reply, jumped to the original message from its quote, and checked Back from Calendar, Bills, Chat Pinned, and Search.
+- The Chromium upgrade journey started with the previous demo's installed worker and saved records. A dirty Calendar form blocked the update. After the form closed, the v1.32.1 worker activated and the existing records were still available. An already open demo showed the saved photo offline. A cold offline reload showed the reconnect screen, and the records returned when the connection resumed.
+- All 1,727 HTTP requests observed across those 17 journeys stayed within the demo path.
+- These browser checks use fictional records. The iPhone's interactive edge preview and native Camera flow remain for device testing in the portfolio demo.
+
+## Initial portfolio snapshot
 
 The demo was exercised locally on 29 November 2026. Its UI is based on the reviewed v1.31.0 website release. It uses a separate browser-storage adapter, a local media transport and a service worker dedicated to the demo.
 

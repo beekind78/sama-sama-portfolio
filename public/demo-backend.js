@@ -236,7 +236,16 @@ export async function createBackend(){return {
   return ()=>historyListeners.delete(listener);
  },
  async getChat(id){return (load().chatMessages||[]).find(m=>m.id===id)||null;},
- async sendChat(id,text,photo=null){await chatDelay();const d=load();d.chatMessages??=[];const old=d.chatMessages.find(m=>m.id===id),fields=planChatSend(old,who,text,photo);if(fields){d.chatMessages.push({...fields,id,createdAt:Date.now()});write(d);}return id;},
+ async sendChat(id,text,photo=null,replyId=null){
+  await chatDelay();
+  const d=load();
+  d.chatMessages??=[];
+  const old=d.chatMessages.find(m=>m.id===id);
+  const source=replyId===null?null:d.chatMessages.find(m=>m.id===replyId);
+  const fields=planChatSend(old,who,text,photo,replyId,source);
+  if(fields){d.chatMessages.push({...fields,id,createdAt:Date.now()});write(d);}
+  return id;
+ },
  async editChat(id,text,revision){await chatDelay();const d=load(),old=d.chatMessages.find(m=>m.id===id),patch=planChatEdit(old,who,text,revision);if(patch){Object.assign(old,patch,{editedAt:Date.now()});write(d);}},
  async pinChat(id,pinned,revision){await chatDelay();const d=load(),old=d.chatMessages.find(m=>m.id===id),patch=planChatPin(old,who,pinned,revision);if(patch){Object.assign(old,patch,{pinnedAt:Date.now()});write(d);}},
  async readChat(id,revision){const d=load(),old=d.chatMessages.find(m=>m.id===id),patch=planChatRead(old,who,revision);if(patch){Object.assign(old,patch,{readAt:Date.now()});write(d);}},
@@ -385,6 +394,7 @@ export async function createBackend(){return {
    if(item?.cancelled)throw safeError('This event was cancelled. Close the form and restore it before editing.');
    if(!item||item.revision!==revision)throw safeError('This event changed on another device. Your draft is still here to copy. Close the form and open it again for the latest version.');
    Object.assign(item,fields,{revision:revision+1,updatedBy:who,updatedAt:Date.now()});
+   if(!Object.hasOwn(fields,'endDate'))delete item.endDate;
   }
   write(d);return id;
  },

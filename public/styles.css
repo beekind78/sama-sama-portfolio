@@ -45,7 +45,23 @@
  #ols-preview .chat-jump-target .chat-bubble{animation:chat-jump-reveal 280ms ease-out}
  @keyframes chat-jump-reveal{from{outline-offset:5px}to{outline-offset:2px}}
 }
-#ols-preview #chat-compose{display:flex;align-items:flex-end;gap:7px;padding:8px 10px max(9px,env(safe-area-inset-bottom));border-top:1px solid var(--chat-line);background:var(--chat-top);flex:none}
+#ols-preview #chat-compose{display:flex;flex-direction:column;gap:7px;padding:8px 10px max(9px,env(safe-area-inset-bottom));border-top:1px solid var(--chat-line);background:var(--chat-top);flex:none}
+#ols-preview .chat-compose-row{display:flex;align-items:flex-end;gap:7px}
+#ols-preview .chat-reply-draft{display:flex;align-items:center;min-width:0;gap:4px;border-inline-start:3px solid var(--chat-accent);border-radius:10px;background:var(--chat-chip);padding-inline-start:10px;color:var(--chat-ink)}
+#ols-preview .chat-reply-copy{min-width:0;flex:1;padding-block:6px}
+#ols-preview .chat-reply-draft .ols-small-icon{flex:0 0 44px;width:44px;height:44px;min-height:44px;color:var(--chat-accent)}
+#ols-preview :is(.chat-reply-copy,.chat-quote,.chat-photo-reply) strong{display:block;font-size:12px;font-weight:700;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ols-preview :is(.chat-reply-copy,.chat-quote,.chat-photo-reply) span{display:block;font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ols-preview .chat-quote{display:block;width:100%;min-width:0;margin-block-end:5px;padding:6px 8px;border:0;border-inline-start:3px solid var(--chat-accent);border-radius:8px;color:var(--chat-ink);background:var(--chat-chip);text-align:left}
+#ols-preview button.chat-quote{min-height:44px;cursor:pointer}
+#ols-preview .is-mine .chat-quote{border-inline-start-color:var(--chat-own-meta);color:var(--chat-own-ink);background:#250b192c}
+#ols-preview .chat-photo-reply{border-inline-start:3px solid var(--o-blue);margin-bottom:12px;border-radius:8px;padding:8px 10px;background:var(--o-soft);color:var(--o-ink)}
+#ols-preview #chat-photo-sources{display:flex;gap:8px;padding:4px;align-items:center}
+#ols-preview #chat-photo-sources button{display:inline-flex;gap:7px;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;background:var(--chat-chip);color:var(--chat-accent)}
+#ols-preview [data-chat-attach][aria-expanded=true]{outline:2px solid var(--chat-accent);outline-offset:1px}
+@media(prefers-reduced-motion:no-preference){
+ #ols-preview .chat-bubble[data-reply-drag]{transform:translateX(var(--reply-drag,0px))}
+}
 #ols-preview #chat-draft{border:1px solid var(--chat-line);border-radius:18px;background:var(--chat-paper);color:var(--chat-ink);flex:1;min-width:0;resize:none;padding:10px 12px;font:16px/22px 'DM Sans',sans-serif;max-height:132px;min-height:44px}
 #ols-preview #chat-draft::placeholder,#ols-preview #chat-search::placeholder{color:var(--chat-muted);opacity:1}
 #ols-preview .chat-send{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border-radius:50%;background:var(--chat-own);color:var(--chat-own-ink)}
@@ -183,6 +199,23 @@
 #ols-preview .calendar-tools input{min-width:0;max-width:100%;font:inherit;font-size:16px;color:var(--o-ink);background:var(--o-card);border:1px solid var(--o-line);border-radius:12px;padding:8px}
 #ols-preview .event-row>.icon{flex-shrink:0}
 #ols-preview .event-state{margin:10px 0 0 6px}
+#ols-preview .event-schedule{
+ min-width:0;margin:0 0 16px;padding:0 10px 7px;border:1px solid var(--o-line);border-radius:16px;background:var(--o-card);
+}
+#ols-preview .event-schedule-row{
+ display:grid;grid-template-columns:48px minmax(0,1fr) 92px;align-items:center;gap:6px;min-height:56px;
+ border-bottom:1px solid var(--o-line);color:var(--o-ink);font-size:14px;font-weight:600;
+}
+#ols-preview .event-schedule-row :is(input[type=date],input[type=time]){
+ height:44px;max-width:100%;padding:0 5px;border:1px solid var(--o-line);border-radius:10px;
+ background:var(--o-bg);color:var(--o-ink);font:400 16px/1.2 'DM Sans',sans-serif;
+}
+#ols-preview .event-schedule-row:has(input[type=time][hidden]) input[type=date]{grid-column:2/-1}
+#ols-preview .event-schedule .event-all-day{display:flex;justify-content:space-between;cursor:pointer}
+#ols-preview .event-all-day input{width:22px;height:22px;margin:0 5px;accent-color:var(--o-blue)}
+#ols-preview .event-schedule-note{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;margin:7px 0 0}
+#ols-preview .event-schedule-note [data-event-duration]{color:var(--o-ink);font-weight:600}
+@media(max-width:350px){#ols-preview .event-schedule+.ols-grid2{grid-template-columns:minmax(0,1fr);gap:0}}
 #ols-preview .calendar-copy{border-top:1px solid var(--o-line);margin-top:22px;padding-top:14px}
 #ols-preview .calendar-copy a{display:flex;gap:8px;align-items:center;min-height:44px;text-decoration:none}
 #ols-preview .ols-field[hidden]{display:none}
