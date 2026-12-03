@@ -54,6 +54,7 @@ public/restock.js
 public/robots.txt
 public/savings.js
 public/sheets.js
+public/shopee-purchase.js
 public/styles.css
 public/sw.js
 public/swipe.js

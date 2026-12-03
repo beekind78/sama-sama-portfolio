@@ -1254,3 +1254,7 @@ html,body{background:var(--page-background,#fff5f8)}
 }
 #ols-preview .demo-bar button { min-height: 44px; }
 #ols-preview.keyboard-open .demo-bar { display: none; }
+
+#ols-preview .shopee-purchase-title{margin:0 0 10px;overflow-wrap:anywhere}
+#ols-preview .shopee-purchase-fields{margin:0;padding:0;border:0;min-inline-size:0}
+#ols-preview .ols-fab .icon{width:18px;height:18px}
