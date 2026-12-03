@@ -17,6 +17,8 @@ A shared organizer for couples to track tasks, bills, and everyday spending. The
 
 To try the other flows:
 
+- **Restock**. Use the **Weekly shop** card on Home to open the active list. Paste a list such as `kentang 1 biji, bawang merah 2 biji` and review the categories before saving. From **More → Restock → Past trips**, open **Last week’s shop** and copy **Oats** to **Weekly shop**. Rice is skipped because the active trip already has it.
+- **Planner**. Open **More → Planner**. Switch between Notes and Tasks using the bottom control or by swiping across the content. Swipe right on a task or shopping item to change its status. Swipe left to reveal Remove, then confirm or cancel.
 - **Shopee purchase**. Open **Home → Restock → Shopee**. Mark **Foldable shopping bag** bought for RM29.90 on today’s date. On a fresh demo, **Finance → Pay cycle** shows Money out increasing from RM194.20 to RM224.10. Refresh to see the saved purchase. In **Shopee → Bought**, tap the checkmark and confirm **Undo purchase** to return to RM194.20. The example link opens a Shopee Malaysia search.
 - **Calendar**. Open **New event** and set **Starts** to 23:30. **Ends** moves to 00:30 with the next day's date. Set your own end time to keep that duration when you move the start.
 - **Chat**. Swipe right on Adam's message, or open its options and choose **Reply**. Send a reply and tap the quote to find the original message. The **+** button opens the photo controls.

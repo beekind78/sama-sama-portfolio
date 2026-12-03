@@ -20,7 +20,7 @@ import {validateWish} from './wishlist.js';
 import {validateRecipe} from './recipes.js';
 import {validateMemory,validateAlbum,checkMemoryAlbum,planAlbumBaby} from './memories.js';
 import {photoReference,validStoredImage} from './media-model.js';
-import {createSampleData,withShopeeSample} from './demo-data.js';
+import {createSampleData,withShopeeSample,withTripSamples} from './demo-data.js';
 
 // In-browser storage adapter derived from the original synthetic QA fixture.
 // The sample site starts as Maya and keeps its records in its own namespace.
@@ -35,7 +35,7 @@ const historyListeners = new Set();
 function load() {
  try {
   const stored = localStorage.getItem(RECORDS_KEY);
-  if (stored) return withShopeeSample(JSON.parse(stored));
+  if (stored) return withTripSamples(withShopeeSample(JSON.parse(stored)));
  } catch {}
  return createSampleData();
 }
@@ -256,7 +256,8 @@ function restockFixtureBackend(){
  };
  const options={db:{},space:{path:'space'},collection:ref,doc:ref,runTransaction:transact,serverTimestamp:()=>Date.now(),requireUser:()=>{if(!navigator.onLine)throw safeError('You’re offline. Reconnect before saving.');return user;}};
  const getDocsFromServer=async r=>({docs:(load()[r.path.split('/')[1]]||[]).filter(v=>(r.clauses||[]).every(([k,op,value])=>op!=='=='||v[k]===value)).map(v=>({id:v.id,data:()=>structuredClone(v)}))});
- return {...createRestockBackend(options),...createCleanupBackend({...options,getDocsFromServer,query:(r,...clauses)=>({...r,clauses}),where:(...v)=>v})};
+ const transactions={...options,getDocsFromServer,query:(r,...clauses)=>({...r,clauses}),where:(...v)=>v};
+ return {...createRestockBackend(transactions),...createCleanupBackend(transactions)};
 }
 
 async function saveMockMoneyEntry(kind,id,input,revision){
@@ -369,15 +370,28 @@ export async function createBackend(){return {
  async open(){},
  async revalidate(){},
  subscribe(fn){callback=fn;setTimeout(emit,0);return [()=>{callback=null;}];},
- async saveTask(id,input,revision,allowed){const fields=validateTask(input,allowed),d=load();if(id){const t=d.tasks.find(t=>t.id===id);if(t.revision!==revision)throw safeError('This task changed on another device. Close this form and open it again.');Object.assign(t,fields,{revision:revision+1,assignedBy:who});}else{const id=crypto.randomUUID();d.tasks.push({...fields,id,seriesId:id,assignedBy:who,done:false,revision:1,createdBy:who,createdAt:Date.now()});}write(d);},
+ async saveTask(id,input,revision,allowed){const fields=validateTask(input,allowed),d=load();if(id){const t=d.tasks.find(t=>t.id===id);if(!t||t.removed||t.revision!==revision)throw safeError('This task changed on another device. Close this form and open it again.');Object.assign(t,fields,{revision:revision+1,assignedBy:who});}else{const id=crypto.randomUUID();d.tasks.push({...fields,id,seriesId:id,assignedBy:who,done:false,revision:1,createdBy:who,createdAt:Date.now()});}write(d);},
  async completeTask(id,done,name,options={}){
   const d=load(),t=d.tasks.find(t=>t.id===id);
+  if(!t||t.removed)throw safeError('This task is no longer available.');
   if(t.done===done)return {changed:false,revision:t.revision};
   if(options.expectedRevision!==undefined&&options.expectedRevision!==t.revision)throw safeError('This task changed on another device. Open its latest record and try again.');
   if(done&&t.dueDate>dayKey()&&options.confirmedDueDate!==t.dueDate)throw safeError('This task is due in the future. Please confirm the due date.');
   t.done=done;t.completedBy=done?who:null;t.completedName=done?name:null;t.completedAt=done?Date.now():null;t.revision++;
   if(done&&t.repeat!=='none'){const dueDate=nextDue(t.dueDate,t.repeat,t.anchorDay),id=`${t.seriesId}__${dueDate}`;if(!d.tasks.some(t=>t.id===id))d.tasks.push({...t,id,dueDate,done:false,completedAt:null,completedName:null,completedBy:null,revision:1});}
   write(d);return {changed:true,revision:t.revision};
+ },
+ async setTaskRemoved(id,removed,revision){
+  return withPurchaseLock(()=>{
+   if(!navigator.onLine)throw safeError('You’re offline. Reconnect before changing a task.');
+   const d=load(),task=d.tasks.find(row=>row.id===id);
+   if(!task||task.revision!==revision)throw safeError('This task changed. Open its latest version.');
+   task.removed=removed;
+   task.removedAt=removed?Date.now():null;
+   task.revision++;
+   write(d);
+   return task.revision;
+  });
  },
  newNoteId(){return crypto.randomUUID();},
  newNoteItemId(){return crypto.randomUUID();},
