@@ -1,5 +1,5 @@
 // Cache the public sample app shell. Sample records stay in browser storage.
-const VERSION='1.32.3';
+const VERSION='1.32.4';
 const scope=new URL(self.registration.scope);
 const cachePrefix=scope.pathname==='/'?'sama-sama-demo-shell-v':`sama-sama-demo-shell-${scope.pathname}:v`;
 const CACHE=cachePrefix+VERSION;

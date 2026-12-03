@@ -4,6 +4,21 @@ import {billSchedule} from './bills.js';
 import {currentFinanceMonth, financePeriod} from './finance.js';
 import {planChatSend} from './chat.js';
 
+// Keep earlier demo edits and add this fixture once. Normal saves carry the
+// marker so a visitor who removes the item can keep it out of the list.
+export function withShopeeSample(data, now = Date.now()) {
+  if (data.shopeeSampleIncluded) return data;
+  const restock = data.restock ?? [];
+  const sample = {
+    id:'sample-shopee-bag', title:'Foldable shopping bag', category:'Other',
+    quantity:'1', note:'', listKind:'shopee', tripId:null, bought:false,
+    link:'https://shopee.com.my/search?keyword=foldable%20shopping%20bag',
+    revision:1, createdBy:'maya', updatedBy:'maya', createdAt:now, updatedAt:now,
+  };
+  return {...data, shopeeSampleIncluded:true,
+    restock:restock.some(item=>item.id===sample.id)?restock:[...restock,sample]};
+}
+
 export function createSampleData(now = Date.now()) {
   const today = dayKey(new Date(now));
   const cycle = financePeriod('cycle', currentFinanceMonth('cycle', {}, today));
@@ -31,7 +46,7 @@ export function createSampleData(now = Date.now()) {
     ...(sender === 'maya' && index < 6 ? {readBy: 'adam', readRevision: 1, readAt: now - 500_000} : {}),
   }));
 
-  return {
+  return withShopeeSample({
     space: {relationshipStart: '2023-06-10'},
     profiles: [{id: 'maya', name: 'Maya'}, {id: 'adam', name: 'Adam'}],
     tasks: [
@@ -54,11 +69,9 @@ export function createSampleData(now = Date.now()) {
       {...meta, id: 'mat', noteId: 'picnic-note', text: 'Find the picnic mat', done: true, removed: false},
     ],
     chatMessages: chat,
-    restock: [{...meta, id:'sample-shopee-bag', title:'Foldable shopping bag', category:'Other',
-      quantity:'1', note:'', listKind:'shopee', tripId:null, bought:false,
-      link:'https://shopee.com.my/search?keyword=foldable%20shopping%20bag'}],
+    restock: [],
     restockTrips: [], restockShortcuts: [],
     wishes: [], savingsGoals: [], savingsEntries: [], recipes: [], memories: [], albums: [],
     baby: {}, babyLogs: [], babyGrowth: [], babyVaccines: [], babyMilestones: [], babyDocuments: [],
-  };
+  }, now);
 }

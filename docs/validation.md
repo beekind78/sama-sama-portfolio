@@ -1,8 +1,8 @@
 # Portfolio verification
 
-## Shopee purchases · v1.32.3 local candidate
+## Shopee purchases · v1.32.4 local candidate
 
-- The 85-test suite passed. Three new regression cases cover saving the purchase and Expense together, stale and competing saves, linking an existing Expense once, and keeping an edited Expense during Undo.
+- The 86-test suite passed. Four regression cases cover atomic purchase storage, stale saves, linking an existing Expense once, keeping an edited Expense during Undo, and adding the sample to existing demo storage while preserving saved records.
 - Chromium Light at 390 CSS pixels and WebKit Dark at 320 CSS pixels accepted an HTTPS Shopee Malaysia link and rejected an unrelated host. A fictional RM29.90 purchase increased Money out from RM194.20 to RM224.10. The purchase survived reload, and Undo restored RM194.20.
 - Both browser checks caught an existing Expense with the same payment date and amount. Linking it and undoing the link left Money out unchanged. Reset demo restored the original sample list. No requests left the local demo, and there were no uncaught JavaScript errors.
 - This is a browser-local demo. These checks use fictional records and mobile emulation. They do not test Shopee checkout, the household database, or Safari on a physical iPhone.

@@ -193,3 +193,41 @@ test('Undo keeps a generated purchase expense edited after the purchase', async 
   assert.deepEqual(await demo.undoShopeePurchase(item.id, 2, true), {removed: false});
   assert.equal(readRecords().expenses.find(row => row.id === 'edited-expense').amountSen, 3190);
 });
+
+test('an older demo gains the Shopee sample without overwriting saved records or restoring a removed sample', async () => {
+  const now = Date.now();
+  const {createBackend, records} = await demoWithSavedRecords(now);
+  const older = {...records, restock: [{id: 'saved-item', title: 'Saved groceries'}]};
+  delete older.shopeeSampleIncluded;
+  localStorage.setItem(recordsKey, JSON.stringify(older));
+
+  const reopenRestock = async () => {
+    const demo = await createBackend();
+    let unsubscribe;
+    const rows = await new Promise(resolve => {
+      [unsubscribe] = demo.subscribe((key, value) => {
+        if (key === 'restock') resolve(value);
+      });
+    });
+    unsubscribe();
+    return rows;
+  };
+  const first = await reopenRestock();
+  const sample = first.find(item => item.id === 'sample-shopee-bag');
+  assert.equal(sample?.title, 'Foldable shopping bag');
+  assert.deepEqual(first.filter(item => item.id !== sample.id), older.restock);
+
+  const demo = await createBackend();
+  await demo.saveRestock('added-item', {
+    title: 'Another item', category: 'Kitchen', quantity: '1', location: 'existing',
+  }, null);
+  const saved = readRecords();
+  assert.equal(saved.shopeeSampleIncluded, true);
+  assert.deepEqual(saved.expenses, older.expenses);
+  assert.deepEqual(saved.chatMessages, older.chatMessages);
+  assert.equal((await reopenRestock()).filter(item => item.id === sample.id).length, 1);
+
+  saved.restock = saved.restock.filter(item => item.id !== sample.id);
+  localStorage.setItem(recordsKey, JSON.stringify(saved));
+  assert.deepEqual(await reopenRestock(), saved.restock);
+});

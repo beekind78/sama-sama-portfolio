@@ -33,7 +33,7 @@ import {RESTOCK_CATEGORIES, RESTOCK_SUGGESTIONS, validateRestock, shopLinkInfo, 
 
 import {shopeeLink,canLinkPurchaseExpense,similarPurchaseExpenses,keepGeneratedPurchaseExpense} from './shopee-purchase.js';
 
-const APP_VERSION='1.32.3';
+const APP_VERSION='1.32.4';
 const root=document.getElementById('ols-preview'), main=document.getElementById('ols-main'), nav=document.getElementById('ols-nav');
 const fab=document.getElementById('ols-fab'), overlay=document.getElementById('ols-overlay'), connection=document.getElementById('connection');
 const pages=['Home','Finance','Planner','Tasks','Restock','Calendar','More','Settings','Chat','Baby','Bills','Expenses','Income','Wishlist','Savings','Notes','Recipes','Memories'];

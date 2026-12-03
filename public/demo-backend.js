@@ -20,7 +20,7 @@ import {validateWish} from './wishlist.js';
 import {validateRecipe} from './recipes.js';
 import {validateMemory,validateAlbum,checkMemoryAlbum,planAlbumBaby} from './memories.js';
 import {photoReference,validStoredImage} from './media-model.js';
-import {createSampleData} from './demo-data.js';
+import {createSampleData,withShopeeSample} from './demo-data.js';
 
 // In-browser storage adapter derived from the original synthetic QA fixture.
 // The sample site starts as Maya and keeps its records in its own namespace.
@@ -35,7 +35,7 @@ const historyListeners = new Set();
 function load() {
  try {
   const stored = localStorage.getItem(RECORDS_KEY);
-  if (stored) return JSON.parse(stored);
+  if (stored) return withShopeeSample(JSON.parse(stored));
  } catch {}
  return createSampleData();
 }
