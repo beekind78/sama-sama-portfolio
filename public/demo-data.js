@@ -54,7 +54,10 @@ export function createSampleData(now = Date.now()) {
       {...meta, id: 'mat', noteId: 'picnic-note', text: 'Find the picnic mat', done: true, removed: false},
     ],
     chatMessages: chat,
-    restock: [], restockTrips: [], restockShortcuts: [],
+    restock: [{...meta, id:'sample-shopee-bag', title:'Foldable shopping bag', category:'Other',
+      quantity:'1', note:'', listKind:'shopee', tripId:null, bought:false,
+      link:'https://shopee.com.my/search?keyword=foldable%20shopping%20bag'}],
+    restockTrips: [], restockShortcuts: [],
     wishes: [], savingsGoals: [], savingsEntries: [], recipes: [], memories: [], albums: [],
     baby: {}, babyLogs: [], babyGrowth: [], babyVaccines: [], babyMilestones: [], babyDocuments: [],
   };

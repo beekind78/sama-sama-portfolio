@@ -31,7 +31,9 @@ import {photoReference,samePhoto} from './media-model.js';
 import {backupParts,buildBackupPart,requiredPhotos} from './backup.js';
 import {RESTOCK_CATEGORIES, RESTOCK_SUGGESTIONS, validateRestock, shopLinkInfo, sortedRestock, restockMatches, restockMatch, restockGroups,restockLocation,restockItemsFor,validateRestockTrip,restockTripMatch,activeRestockTrips,preferredRestockTrip} from './restock.js';
 
-const APP_VERSION='1.32.2';
+import {shopeeLink,canLinkPurchaseExpense,similarPurchaseExpenses,keepGeneratedPurchaseExpense} from './shopee-purchase.js';
+
+const APP_VERSION='1.32.3';
 const root=document.getElementById('ols-preview'), main=document.getElementById('ols-main'), nav=document.getElementById('ols-nav');
 const fab=document.getElementById('ols-fab'), overlay=document.getElementById('ols-overlay'), connection=document.getElementById('connection');
 const pages=['Home','Finance','Planner','Tasks','Restock','Calendar','More','Settings','Chat','Baby','Bills','Expenses','Income','Wishlist','Savings','Notes','Recipes','Memories'];
@@ -836,7 +838,7 @@ function restockPage(){
 }
 function restockRow(item){
  const location=restockLocation(item),t=data.restockTrips.find(t=>t.id===location),locked=t?.archived||page!=='Restock';let link;try{link=shopLinkInfo(item.link);}catch{}
- return `<div class="ols-row restock-row">${locked?`<span class="ols-icon-tile">${icon(item.bought?'check':'basket')}</span>`:`<button class="ols-check ${item.bought?'done':''}" data-restock-mark="${esc(item.id)}" data-value="${!item.bought}" data-revision="${item.revision}" aria-label="${item.bought?'Undo purchase of':'Mark bought:'} ${esc(item.title)}" aria-pressed="${!!item.bought}"><span class="ols-check-circle">${item.bought?icon('check'):''}</span></button>`}<div class="ols-row-content"><button class="row-open" data-restock-open="${esc(item.id)}" aria-label="${locked?'View':'Edit'} ${esc(item.title)}"><b>${esc(item.title)}</b>${meta(item.quantity,item.bought?'Bought':'Needed')}${item.note?`<p class="restock-note">${esc(item.note)}</p>`:''}${item.bought?meta(item.boughtName||profileName(item.boughtBy),timeText(item.boughtAt)):''}${page!=='Restock'?meta(t?.title||(location==='shopee'?'Shopee':'Existing items'),t?.archived?'Past trip':''):''}</button>${link?`<a class="shop-link" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${icon('arrow')} ${esc(link.site)}</a>`:''}${item.bought&&page==='Restock'&&!t?.archived?`<button class="ols-text-btn" data-buy-again="${esc(item.id)}">Buy again</button>`:''}${item.bought&&page==='Restock'&&t?`<button class="ols-text-btn" data-restock-copy="${esc(item.id)}">Add to another trip</button>`:''}</div></div>`;
+ return `<div class="ols-row restock-row">${locked?`<span class="ols-icon-tile">${icon(item.bought?'check':'basket')}</span>`:`<button class="ols-check ${item.bought?'done':''}" data-restock-mark="${esc(item.id)}" data-value="${!item.bought}" data-revision="${item.revision}" aria-label="${item.bought?'Undo purchase of':'Mark bought:'} ${esc(item.title)}" aria-pressed="${!!item.bought}"><span class="ols-check-circle">${item.bought?icon('check'):''}</span></button>`}<div class="ols-row-content"><button class="row-open" data-restock-open="${esc(item.id)}" aria-label="${locked?'View':'Edit'} ${esc(item.title)}"><b>${esc(item.title)}</b>${meta(item.quantity,item.bought?'Bought':'Needed')}${item.note?`<p class="restock-note">${esc(item.note)}</p>`:''}${item.bought?meta(item.boughtName||profileName(item.boughtBy),timeText(item.boughtAt)):''}${page!=='Restock'?meta(t?.title||(location==='shopee'?'Shopee':'Existing items'),t?.archived?'Past trip':''):''}</button>${link?`<a class="shop-link" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${icon('arrow')} ${esc(link.site)}</a>`:''}${item.bought&&page==='Restock'&&location!=='shopee'&&!t?.archived?`<button class="ols-text-btn" data-buy-again="${esc(item.id)}">Buy again</button>`:''}${item.bought&&page==='Restock'&&t?`<button class="ols-text-btn" data-restock-copy="${esc(item.id)}">Add to another trip</button>`:''}</div></div>`;
 }
 function restockShortcutsPage(){
  const list=data.restockShortcuts.filter(s=>restockMatch(s,restockQuery));
@@ -889,7 +891,9 @@ function restockForm(id,suggestion,buyAgain=false,separate=false,copyTo=null){
  const choices=activeRestockTrips(data.restockTrips);
  const move=item&&!copyTo&&!buyAgain&&location==='existing'?`<label class="ols-field">Keep in or move to<select name="location"><option value="existing">Existing items</option><option value="shopee">Shopee</option>${choices.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')}</select></label><p class="quiet">Moving keeps the quantity, note and Bought status.</p>`:'';
  sheet(copyTo?'Add to another trip':buyAgain?'Buy this again':item?'Edit this item':location==='shopee'?'Add Shopee item':'Add to this trip',restockItemFields(original)+move+(item&&!copyTo?`<button type="button" class="ols-text-btn" data-restock-remove="${esc(item.id)}" data-kind="item">Remove item</button>`:'')+(!item||copyTo?`<div id="restock-matches" class="restock-matches" hidden></div><label class="restock-separate"><input type="checkbox" name="separate" ${separate?'checked':''}> Save as a separate item</label><p class="quiet">Only choose this for a different size or brand.</p>`:'')+(copyTo?'<p class="quiet">The original purchase stays in its earlier trip.</p>':buyAgain?'<p class="quiet">This item returns to Needed. Its previous Bought label will be cleared.</p>':''),async form=>{
-  const input={...Object.fromEntries(form),location:form.get('location')||location};try{validateRestock(input);}catch(e){throw safeError(e.message);}
+  const input={...Object.fromEntries(form),location:form.get('location')||location};
+  if(input.location==='shopee'&&input.link!==(item?.link||''))input.link=shopeeLink(input.link);
+  try{validateRestock(input);}catch(e){throw safeError(e.message);}
   if(!item||copyTo){if(sourceFresh.get('restock')===false||sourceFresh.get('restockTrips')===false)throw safeError('Wait for the shopping lists to finish syncing, then try again.');if(restockMatches(restockItemsFor(data.restock,input.location),input,recordId).length&&!form.has('separate')){refreshMatches();throw safeError('This item already exists in this list. Cancel to open it, or choose Save as a separate item for a different size or brand.');}}
   if(copyTo)await backend.copyRestock(recordId,item.id,input,item.revision);else if(buyAgain)await backend.buyRestockAgain(recordId,input,revision);else await backend.saveRestock(recordId,input,revision);
   if(gen===generation&&page==='Restock'){restockScreen=input.location==='existing'?'existing':input.location==='shopee'?'shopee':'trip';restockTripId=restockScreen==='trip'?input.location:null;if(restockScreen==='trip')rememberRestockTrip(restockCurrentTrip());if(!item||buyAgain||copyTo)restockTab='needed';restockQuery='';render();}
@@ -901,10 +905,109 @@ function restockForm(id,suggestion,buyAgain=false,separate=false,copyTo=null){
  form.querySelector('[type=submit]').textContent=copyTo?'Add to trip':buyAgain?'Add to Needed':'Save';sheetBaseline=formFingerprint(form);
 }
 
+function shopeeItemForm(){
+ const id=backend.newRestockId(),gen=generation;
+ sheet('Add to cart',
+  field('Item name','title','text','','required maxlength="160" autocomplete="off"')+
+  field('Shopee link','link','url','','required maxlength="2048" autocapitalize="none" placeholder="Paste a Shopee Malaysia link"'),
+  async form=>{
+   const link=shopeeLink(form.get('link'));
+   await backend.saveRestock(id,{title:form.get('title'),link,location:'shopee',category:'Other',quantity:'1'},null);
+   if(gen===generation)showShopeeNeeded();
+   return {toastText:'Added to the Shopee list.'};
+  });
+ const submit=overlay.querySelector('form [type=submit]');
+ if(submit)submit.textContent='Add item';
+}
+
+function showShopeeNeeded(){
+ if(page!=='Restock'||restockScreen!=='shopee')return;
+ restockTab='needed';restockQuery='';
+ const key='restock:shopee:needed:Other';
+ const group=main.querySelector('[data-group="'+key+'"]');
+ if(group)group.open=true;
+ closingGroups.set(key,true);
+ render();
+}
+
+function shopeePurchaseForm(item){
+ const id=backend.newExpenseId(),today=dayKey();
+ const candidates=sortedExpenses(data.expenses.filter(expense=>canLinkPurchaseExpense(data,expense)));
+ let matches=[];
+ sheet('Record purchase',`<h3 class="shopee-purchase-title">${esc(item.title)}</h3>
+  <label class="ols-field">How to record it
+   <select name="expenseMode"><option value="new">Create an expense</option>
+    <option value="link" ${candidates.length?'':'disabled'}>Link an existing expense</option></select>
+  </label>
+  <fieldset class="shopee-purchase-fields" data-purchase-new>
+   ${field('Amount paid (RM)','amount','text','','required inputmode="decimal" maxlength="10" placeholder="e.g. 29.90"')}
+   ${field('Date paid','date','date',today,`required min="1900-01-01" max="${today}"`)}
+   <label class="ols-field">Who paid?<select name="paidBy">${data.profiles.map(p=>`<option value="${esc(p.id)}" ${p.id===user.uid?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+   <label class="ols-field">Category<select name="category">${EXPENSE_CATEGORIES.map(c=>`<option ${c==='Household'?'selected':''}>${c}</option>`).join('')}</select></label>
+   <div data-purchase-matches hidden>
+    <p class="ols-note" role="status">An expense already has this date and amount. Link it above or confirm a separate purchase.</p>
+    <label class="checkbox-label"><input type="checkbox" name="separate"> This is a separate purchase</label>
+   </div>
+  </fieldset>
+  <fieldset class="shopee-purchase-fields" data-purchase-link hidden disabled>
+   <label class="ols-field">Expense<select name="expenseId" required><option value="">Choose an expense</option>
+    ${candidates.map(e=>`<option value="${esc(e.id)}">${esc(`${dateText(e.date)} · ${money(e.amountSen)} · ${e.title} · ${profileName(e.paidBy)}`)}</option>`).join('')}
+   </select></label>
+   <p class="quiet">The existing expense keeps its amount, date and category.</p>
+  </fieldset>`,async form=>{
+  const expense=candidates.find(row=>row.id===form.get('expenseId'));
+  if(form.get('expenseMode')==='link'&&!expense)throw safeError('Choose an existing expense to link.');
+  const request=expense?{expenseId:expense.id,expenseRevision:expense.revision}:
+   {expenseId:id,input:Object.fromEntries(form),approvedMatches:form.has('separate')?matches.map(row=>row.id):[]};
+  const result=await backend.saveShopeePurchase(item.id,item.revision,request);
+  return {toastText:result.created?'Bought. Expense recorded.':'Bought. Expense linked.',
+   undo:{kind:'restock',id:item.id,revision:result.revision}};
+ });
+ const form=overlay.querySelector('form');
+ if(!form?.querySelector('[data-purchase-new]'))return;
+ const manual=form.querySelector('[data-purchase-new]'),link=form.querySelector('[data-purchase-link]');
+ const review=form.querySelector('[data-purchase-matches]');
+ form.elements.expenseMode.addEventListener('change',()=>{
+  const linking=form.elements.expenseMode.value==='link';
+  manual.hidden=manual.disabled=linking;
+  link.hidden=link.disabled=!linking;
+ });
+ const refreshMatches=()=>{
+  form.elements.separate.checked=false;
+  let fields;
+  try{fields=validateExpense({...Object.fromEntries(new FormData(form)),title:item.title});}catch{}
+  matches=fields?similarPurchaseExpenses(data.expenses,fields):[];
+  review.hidden=!matches.length;
+ };
+ for(const name of ['amount','date','paidBy','category'])form.elements[name].addEventListener('input',refreshMatches);
+ form.querySelector('[type=submit]').textContent='Save purchase';
+}
+
+function confirmShopeeUndo(item){
+ const gen=generation,expense=data.expenses.find(row=>row.id===item.purchaseExpenseId);
+ const keep=keepGeneratedPurchaseExpense(data,item,expense);
+ const willRemove=item.purchaseExpenseCreated&&expense&&!expense.removed&&!keep;
+ const explanation=willRemove?'The item goes back to Needed and its expense moves to Removed.':
+  keep?'This expense was edited or linked to a paid bill. It will stay in Expenses.':
+  'The item goes back to Needed. Existing expenses stay as they are.';
+ sheet('Undo purchase?',`<h3 class="shopee-purchase-title">${esc(item.title)}</h3><p class="ols-note">${explanation}</p>`,async()=>{
+  const result=await backend.undoShopeePurchase(item.id,item.revision,keep);
+  if(gen===generation)showShopeeNeeded();
+  return {toastText:result.removed?'Back in Needed. Expense removed.':'Back in Needed.'};
+ });
+ const submit=overlay.querySelector('form [type=submit]');
+ if(submit)submit.textContent='Undo purchase';
+}
+
 async function markBought(id,bought,expectedRevision){
  if(busy||sheetBusy||phase!=='ready')return;
  if(authRefreshing){toast('We’re checking your sign-in. Wait a moment and try again.');return;}
  const item=data.restock.find(item=>item.id===id);if(!item)return;
+ if(restockLocation(item)==='shopee'){
+  if(expectedRevision!==undefined&&item.revision!==expectedRevision){toast('This Shopee item changed. Open it to try again.');return;}
+  if(bought&&!item.bought){shopeePurchaseForm(item);return;}
+  if(!bought&&item.purchaseExpenseId){confirmShopeeUndo(item);return;}
+ }
  const gen=generation;busy=true;appUpdater?.refresh();
  const undoButton=document.querySelector('[data-action="undo-restock"]');if(undoButton)undoButton.disabled=true;
  try{
@@ -1684,7 +1787,8 @@ function renderSearch(){
 function restockCreation(){
  if(restockScreen==='overview'||restockScreen==='kitchen')return ['New trip',()=>restockTripForm()];
  if(restockScreen==='shortcuts')return ['New shortcut',()=>restockShortcutForm()];
- if(restockScreen==='existing'||restockScreen==='shopee')return ['New item',()=>restockForm()];
+ if(restockScreen==='shopee')return ['Add to cart',shopeeItemForm,'cart'];
+ if(restockScreen==='existing')return ['New item',()=>restockForm()];
  if(restockScreen==='trip'){
   const trip=restockCurrentTrip();
   if(trip&&!trip.removed&&!trip.archived)return ['New item',()=>restockForm()];
@@ -1741,7 +1845,8 @@ function render(){
  main.classList.toggle('chat-main',phase==='ready'&&page==='Chat');
  main.classList.toggle('login-main',phase!=='ready');
  fab.hidden=!creation;
- fab.textContent=creation?'+ '+creation[0]:'';
+ fab.textContent=creation?(creation[2]?creation[0]:'+ '+creation[0]):'';
+ if(creation?.[2])fab.insertAdjacentHTML('afterbegin',icon(creation[2]));
  if(phase!=='ready'){chatView?.detach();main.innerHTML=phase==='loading'&&navigator.onLine?'<div class="welcome loading"><img class="brand-icon" src="./icons/icon-192.png" alt=""><h1 class="app-wordmark">sama-sama</h1><p class="ols-sub">Opening the demo…</p></div>':showLogin();return;}
  if(page==='Chat'&&chatView){chatView.mount(main);media.hydrate(main);return;}chatView?.detach();
  const navGroup=['Tasks','Notes','Planner'].includes(page)?'Planner':

@@ -17,6 +17,7 @@ A shared organizer for couples to track tasks, bills, and everyday spending. The
 
 To try the other flows:
 
+- **Shopee purchase**. Open **Home → Restock → Shopee**. Mark **Foldable shopping bag** bought for RM29.90 on today’s date. On a fresh demo, **Finance → Pay cycle** shows Money out increasing from RM194.20 to RM224.10. Refresh to see the saved purchase. In **Shopee → Bought**, tap the checkmark and confirm **Undo purchase** to return to RM194.20. The example link opens a Shopee Malaysia search.
 - **Calendar**. Open **New event** and set **Starts** to 23:30. **Ends** moves to 00:30 with the next day's date. Set your own end time to keep that duration when you move the start.
 - **Chat**. Swipe right on Adam's message, or open its options and choose **Reply**. Send a reply and tap the quote to find the original message. The **+** button opens the photo controls.
 - **Back**. Go to **Home → Finance → Calendar**, then use browser Back to reach Home. From **Bills**, Back goes to Finance first.
@@ -39,6 +40,7 @@ Open [the local demo](http://127.0.0.1:8792/) in a browser.
 
 - The HTML, CSS, and JavaScript started from the private app's v1.32.1 release. The demo uses a local storage adapter with fictional profiles and browser-only data.
 - Finance stores amounts in integer sen and uses Malaysia dates. Payments count on the date they were made. The bill planning card uses each occurrence's due date, even when a pay cycle crosses a month boundary. The estimate subtracts the displayed unpaid bills from recorded net cash flow.
+- A Shopee purchase and its new Expense are saved together in the browser. Linking an existing Expense keeps its original date and amount and does not add a ledger entry. Undo removes the generated Expense if it is unchanged and unused by a paid bill.
 - Calendar stores local dates and times with a separate end date for overnight events. Chat saves a short quote from the original message so the reply survives a reload.
 - Navigation stores view snapshots in memory and uses the nearest parent screen for Back. Switching main tabs reuses one browser history entry when there is no Forward history to clear.
 - The separate demo service worker caches the app shell. The sample records use browser storage under the `sama-sama-demo:` prefix. The source includes the version-aware updater and tests for its genuinely waiting update and draft guard.

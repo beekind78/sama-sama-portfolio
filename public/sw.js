@@ -1,11 +1,11 @@
 // Cache the public sample app shell. Sample records stay in browser storage.
-const VERSION='1.32.2';
+const VERSION='1.32.3';
 const scope=new URL(self.registration.scope);
 const cachePrefix=scope.pathname==='/'?'sama-sama-demo-shell-v':`sama-sama-demo-shell-${scope.pathname}:v`;
 const CACHE=cachePrefix+VERSION;
 const FILES=[
   './','index.html','design.css','styles.css','chat.js','chat-view.js','app.js','core.js',
-  'restock.js','restock-backend.js','cleanup-backend.js','reset-model.js','reset-transaction.js','reset-view.js',
+  'restock.js','restock-backend.js','shopee-purchase.js','cleanup-backend.js','reset-model.js','reset-transaction.js','reset-view.js',
   'calendar.js','bills.js','expenses.js','finance.js','wishlist.js','savings.js','notes.js','note-links.js',
   'recipes.js','memories.js','baby.js','growth.js','vaccines.js','milestones.js','baby-documents.js',
   'navigation.js','swipe.js','viewport.js','sheets.js','media-model.js','media.js','photo-viewer.js','backup.js',

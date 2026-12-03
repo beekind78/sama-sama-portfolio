@@ -108,3 +108,88 @@ test('saved demo events keep overnight dates while timed and clear them when swi
   assert.equal(Object.hasOwn(getEvent(), 'endDate'), false);
   assert.deepEqual(readRecords().events.filter(row => row.id !== 'test-overnight'), records.events);
 });
+
+test('a Shopee purchase is saved once, survives reopening, and restores Money out on Undo', async () => {
+  const now = Date.now(), today = dayKey(new Date(now));
+  const {createBackend} = await demoWithSavedRecords(now);
+  const locks = [];
+  let pending = Promise.resolve();
+  navigator.locks = {request(name, run) {
+    locks.push(name);
+    const operation = pending.then(run);
+    pending = operation.catch(() => {});
+    return operation;
+  }};
+  const demo = await createBackend();
+  const id = 'added-shopee-item';
+  await demo.saveRestock(id, {
+    title: 'Sample storage box', link: 'https://shopee.com.my/search?keyword=storage+box',
+    category: 'Other', quantity: '1', location: 'shopee',
+  }, null);
+  const purchase = {
+    expenseId: 'recorded-purchase',
+    input: {amount: '29.90', date: today, paidBy: 'adam', category: 'Household'},
+  };
+  const results = await Promise.allSettled([
+    demo.saveShopeePurchase(id, 1, purchase),
+    demo.saveShopeePurchase(id, 1, {...purchase, expenseId: 'second-attempt'}),
+  ]);
+  assert.deepEqual(results.map(result => result.status), ['fulfilled', 'rejected']);
+  assert.equal(new Set(locks).size, 1);
+
+  const getOutflow = () => {
+    const {income, expenses, billRecords} = readRecords();
+    const cycle = financePeriod('cycle', currentFinanceMonth('cycle', {}, today));
+    return cashFlowForPeriod(income, expenses, billRecords, cycle, today).outflow;
+  };
+  const saved = readRecords();
+  const item = saved.restock.find(row => row.id === id);
+  assert.equal(item.boughtBy, 'adam');
+  assert.equal(item.purchaseExpenseId, purchase.expenseId);
+  assert.equal(saved.expenses.filter(row => row.title === 'Sample storage box').length, 1);
+  assert.equal(getOutflow(), 22410);
+
+  const reopened = await createBackend();
+  assert.deepEqual(await reopened.undoShopeePurchase(id, item.revision), {removed: true});
+  assert.equal(readRecords().restock.find(row => row.id === id).bought, false);
+  assert.equal(readRecords().expenses.find(row => row.id === purchase.expenseId).removed, true);
+  assert.equal(getOutflow(), 19420);
+});
+
+test('a matching Expense can be linked once and survives Undo without changes', async () => {
+  const now = Date.now(), today = dayKey(new Date(now));
+  const {createBackend, records} = await demoWithSavedRecords(now);
+  const demo = await createBackend();
+  const item = records.restock.find(row => row.id === 'sample-shopee-bag');
+  assert.ok(item, 'a fresh demo has a Shopee example');
+  await assert.rejects(demo.saveShopeePurchase(item.id, item.revision, {
+    expenseId: 'duplicate',
+    input: {amount: '84.20', date: today, paidBy: 'maya', category: 'Other'},
+  }), /already has this date and amount/);
+  assert.deepEqual(readRecords(), records);
+  await demo.saveRestock('second-item', {
+    title: 'Sample clips', link: 'https://shopee.com.my/search?keyword=clips',
+    category: 'Other', quantity: '1', location: 'shopee',
+  }, null);
+  const expense = records.expenses[0];
+  const matching = {expenseId: expense.id, expenseRevision: expense.revision};
+  assert.deepEqual(await demo.saveShopeePurchase(item.id, item.revision, matching), {revision: 2, created: false});
+  await assert.rejects(demo.saveShopeePurchase('second-item', 1, matching), /already linked/);
+  assert.deepEqual(readRecords().expenses, records.expenses);
+  assert.deepEqual(await demo.undoShopeePurchase(item.id, 2), {removed: false});
+  assert.deepEqual(readRecords().expenses, records.expenses);
+});
+
+test('Undo keeps a generated purchase expense edited after the purchase', async () => {
+  const today = dayKey();
+  const {createBackend, records} = await demoWithSavedRecords(Date.now());
+  const demo = await createBackend();
+  const item = records.restock.find(row => row.id === 'sample-shopee-bag');
+  const input = {amount: '29.90', date: today, paidBy: 'maya', category: 'Household'};
+  await demo.saveShopeePurchase(item.id, 1, {expenseId: 'edited-expense', input});
+  await demo.saveExpense('edited-expense', {...input, title: 'Bag for the picnic', amount: '31.90'}, 1);
+  await assert.rejects(demo.undoShopeePurchase(item.id, 2), /expense changed or is linked to a paid bill/);
+  assert.equal(readRecords().restock.find(row => row.id === item.id).bought, true);
+  assert.deepEqual(await demo.undoShopeePurchase(item.id, 2, true), {removed: false});
+  assert.equal(readRecords().expenses.find(row => row.id === 'edited-expense').amountSen, 3190);
+});

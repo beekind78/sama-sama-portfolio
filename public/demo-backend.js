@@ -11,7 +11,8 @@ import {validateTask,nextDue,safeError,dayKey} from './core.js';
 import {validateBill,billSchedule,billRecordId,billForMonth,billSnapshot,assertBillVersion,editedBill,validMonth} from './bills.js';
 import {validateEvent} from './calendar.js';
 import {financePeriod,validatePayCycleStart,validateBillPaymentDate,matchingBillExpense} from './finance.js';
-import {validateRestock} from './restock.js';
+import {restockLocation,validateRestock} from './restock.js';
+import {canLinkPurchaseExpense,keepGeneratedPurchaseExpense,similarPurchaseExpenses} from './shopee-purchase.js';
 import {validateExpense,validateIncome} from './expenses.js';
 import {validateSavingsGoal,validateSavingsEntry} from './savings.js';
 import {validateNote,validateNoteItem} from './notes.js';
@@ -176,6 +177,71 @@ function emitChat(){
  for(const {callback,first,last} of historyListeners)callback(messages.filter(m=>chatOrder(m,first)>=0&&chatOrder(m,last)<=0),true);
 }
 async function chatDelay(){if(!navigator.onLine)throw safeError('You’re offline. Reconnect before sending.');}
+// Restock, purchases and linked money entries serialize writes across demo tabs
+// when Web Locks are available. A purchase writes both rows in one snapshot.
+function withPurchaseLock(run){
+ return navigator.locks?navigator.locks.request(RECORDS_KEY+'-purchases',run):run();
+}
+
+function checkedShopeeItem(data,id,revision){
+ const item=data.restock.find(row=>row.id===id);
+ if(!item||item.removed||restockLocation(item)!=='shopee')throw safeError('This Shopee item is no longer available.');
+ if(item.revision!==revision)throw safeError('This Shopee item changed. Reopen it to try again.');
+ return item;
+}
+
+function saveShopeePurchase(id,revision,{expenseId,expenseRevision,input,approvedMatches=[]}){
+ if(!navigator.onLine)throw safeError('You’re offline. Reconnect before recording a purchase.');
+ const data=load(),item=checkedShopeeItem(data,id,revision);
+ if(item.bought)throw safeError('This Shopee item has already been bought.');
+ const now=Date.now(),stamps={updatedBy:who,updatedAt:now};
+ let expense=data.expenses.find(row=>row.id===expenseId);
+ if(input){
+  if(expense)throw safeError('This expense was already saved. Reopen the Shopee item.');
+  const fields=validateExpense({...input,title:item.title});
+  const matches=similarPurchaseExpenses(data.expenses,fields);
+  if(matches.some(row=>!approvedMatches.includes(row.id))){
+   throw safeError('An expense already has this date and amount. Link it or confirm a separate purchase.');
+  }
+  expense={...fields,id:expenseId,revision:1,removed:false,createdBy:who,createdAt:now,...stamps};
+ }else{
+  if(!expense||expense.removed||expense.revision!==expenseRevision)throw safeError('This expense changed. Reopen the form to choose an available expense.');
+  if(!canLinkPurchaseExpense(data,expense))throw safeError('This expense is already linked to a Shopee item.');
+ }
+ const payer=data.profiles.find(profile=>profile.id===expense.paidBy);
+ if(!payer)throw safeError('Choose a connected profile for who paid.');
+ if(input)data.expenses.push(expense);
+ Object.assign(item,{
+  bought:true,boughtBy:payer.id,boughtName:payer.name,boughtAt:now,
+  purchaseExpenseId:expense.id,purchaseExpenseCreated:!!input,purchaseExpenseRevision:expense.revision,
+  revision:item.revision+1,...stamps,
+ });
+ write(data);
+ return {revision:item.revision,created:!!input};
+}
+
+function undoShopeePurchase(id,revision,keepExpense=false){
+ if(!navigator.onLine)throw safeError('You’re offline. Reconnect before undoing a purchase.');
+ const data=load(),item=checkedShopeeItem(data,id,revision);
+ if(!item.bought||!item.purchaseExpenseId)throw safeError('This item has no recorded purchase.');
+ const expense=data.expenses.find(row=>row.id===item.purchaseExpenseId);
+ const mustKeep=keepGeneratedPurchaseExpense(data,item,expense);
+ if(mustKeep&&!keepExpense)throw safeError('The expense changed or is linked to a paid bill. Open the Bought item to undo and keep the expense.');
+ const removed=!!(item.purchaseExpenseCreated&&expense&&!expense.removed&&!mustKeep);
+ const now=Date.now(),stamps={updatedBy:who,updatedAt:now};
+ if(removed){
+  Object.assign(expense,{removed:true,removedBy:who,removedName:data.profiles.find(profile=>profile.id===who)?.name||null,
+   removedAt:now,revision:expense.revision+1,...stamps});
+ }
+ Object.assign(item,{
+  bought:false,boughtBy:null,boughtName:null,boughtAt:null,
+  purchaseExpenseId:null,purchaseExpenseCreated:null,purchaseExpenseRevision:null,
+  revision:item.revision+1,...stamps,
+ });
+ write(data);
+ return {removed};
+}
+
 function restockFixtureBackend(){
  const ref=(base,...parts)=>({path:[base.path,...(parts.length?parts:[crypto.randomUUID()])].filter(Boolean).join('/'),get id(){return this.path.split('/').at(-1);}});
  const transact=async(_,fn)=>{
@@ -186,7 +252,7 @@ function restockFixtureBackend(){
    for(const [r,v,merge] of writes){const [,key,id]=r.path.split('/');d[key]??=[];if(v===null){d[key]=d[key].filter(x=>x.id!==id);continue;}const old=get(r);if(old)Object.assign(old,merge?v:{...v,id});else d[key].push({...v,id});}
    if(writes.length)write(d);return result;
   };
-  return navigator.locks?navigator.locks.request(KEY+'-restock',run):run();
+  return withPurchaseLock(run);
  };
  const options={db:{},space:{path:'space'},collection:ref,doc:ref,runTransaction:transact,serverTimestamp:()=>Date.now(),requireUser:()=>{if(!navigator.onLine)throw safeError('You’re offline. Reconnect before saving.');return user;}};
  const getDocsFromServer=async r=>({docs:(load()[r.path.split('/')[1]]||[]).filter(v=>(r.clauses||[]).every(([k,op,value])=>op!=='=='||v[k]===value)).map(v=>({id:v.id,data:()=>structuredClone(v)}))});
@@ -350,8 +416,10 @@ export async function createBackend(){return {
   write(d);return {changed:true,revision:item.revision};
  },
  newExpenseId(){return crypto.randomUUID();},
- saveExpense(id,input,revision){return saveMockMoneyEntry('expenses',id,input,revision);},
- removeExpense(id,removed,name,revision){return removeMockMoneyEntry('expenses',id,removed,name,revision);},
+ saveExpense(id,input,revision){return withPurchaseLock(()=>saveMockMoneyEntry('expenses',id,input,revision));},
+ removeExpense(id,removed,name,revision){return withPurchaseLock(()=>removeMockMoneyEntry('expenses',id,removed,name,revision));},
+ async saveShopeePurchase(id,revision,purchase){return withPurchaseLock(()=>saveShopeePurchase(id,revision,purchase));},
+ async undoShopeePurchase(id,revision,keepExpense){return withPurchaseLock(()=>undoShopeePurchase(id,revision,keepExpense));},
  newIncomeId(){return crypto.randomUUID();},
  saveIncome(id,input,revision){return saveMockMoneyEntry('income',id,input,revision);},
  removeIncome(id,removed,name,revision){return removeMockMoneyEntry('income',id,removed,name,revision);},
@@ -380,7 +448,7 @@ export async function createBackend(){return {
   const record={...billSnapshot({...current,...fields}),id:billRecordId(id,month),paid:false,paidBy:null,paidName:null,paidAt:null,paymentDate:null,linkedExpenseId:null,revision:current.recordRevision+1,createdBy:old?.createdBy||who,createdAt:old?.createdAt||Date.now(),updatedBy:who,updatedAt:Date.now()};
   if(old)Object.assign(old,record);else d.billRecords.push(record);write(d);
  },
- markBill(id,month,paid,name,expected,payment){return writeMockBillPayment(id,month,paid,name,expected,payment);},
+ markBill(id,month,paid,name,expected,payment){return withPurchaseLock(()=>writeMockBillPayment(id,month,paid,name,expected,payment));},
  saveBillPayment(id,month,payment,expected){return writeMockBillPayment(id,month,true,null,expected,payment,true);},
  newEventId(){return crypto.randomUUID();},
  async saveEvent(id,input,revision){
