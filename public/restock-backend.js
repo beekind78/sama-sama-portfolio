@@ -1,9 +1,10 @@
 import {safeError} from './core.js';
+import {restockNameKey} from './restock-batch.js';
 import {validateRestock,validateRestockTrip,validateRestockLocation,restockLocation} from './restock.js';
 
 // All writes check current records in one transaction. A trip's content counter
 // lets Finish detect an item changed after its confirmation was opened.
-export function createRestockBackend({db,space,collection,doc,runTransaction,serverTimestamp,requireUser}) {
+export function createRestockBackend({db,space,collection,doc,runTransaction,serverTimestamp,requireUser,query,where,getDocsFromServer}) {
  const items=collection(space,'restock'),trips=collection(space,'restockTrips'),shortcuts=collection(space,'restockShortcuts');
  const validate=(fn,v)=>{try{return fn(v);}catch(e){throw safeError(e.message);}};
  const equal=(old,fields)=>Object.entries(fields).every(([k,v])=>old[k]===v);
@@ -59,6 +60,59 @@ export function createRestockBackend({db,space,collection,doc,runTransaction,ser
  return {
   newRestockId:()=>doc(items).id,newRestockTripId:()=>doc(trips).id,newRestockShortcutId:()=>doc(shortcuts).id,
   saveRestock:(id,input,revision)=>saveItem(id,input,revision),
+  async saveRestockBatch(entries,location,itemsRevision,sourceTripId=null) {
+   const user=requireUser(),placement=validate(validateRestockLocation,location);
+   if(!Array.isArray(entries)||!entries.length||entries.length>20||entries.some(row=>typeof row?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(row.id))){
+    throw safeError('Choose up to 20 different items to save.');
+   }
+   const ids=new Set(entries.map(row=>row.id));
+   if(ids.size!==entries.length)throw safeError('Choose up to 20 different items to save.');
+   if(sourceTripId&&(!placement.tripId||sourceTripId===location||
+      validate(validateRestockLocation,sourceTripId).listKind!=='trip'||
+      entries.some(row=>typeof row.sourceId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(row.sourceId)||!Number.isInteger(row.sourceRevision)))){
+    throw safeError('Open a past trip and choose an active destination.');
+   }
+   const rows=entries.map(({id,input,sourceId,sourceRevision})=>{
+    const fields=validate(validateRestock,input);
+    return {ref:doc(items,id),input:fields,fields:{...fields,...placement},sourceId,sourceRevision};
+   });
+   if(new Set(rows.map(row=>restockNameKey(row.fields.title))).size!==rows.length)throw safeError('Rename or uncheck duplicate items before saving.');
+   return runTransaction(db,async tx=>{
+    const snapshots=await Promise.all(rows.map(row=>tx.get(row.ref)));
+    const newRows=rows.filter((row,index)=>{
+     const old=snapshots[index].data();
+     if(!old)return true;
+     if(old.revision!==1||old.createdBy!==user.uid||old.removed||old.bought||!equal(old,row.fields))throw changed();
+     return false;
+    });
+    if(!newRows.length)return;
+    const unavailable=sourceTripId?'This destination is no longer active. Close this review and choose another trip.':undefined;
+    const trip=await parents(tx,[location],unavailable);
+    if(trip.length&&(trip[0].value.itemsRevision||0)!==itemsRevision)throw safeError('This trip changed. Review the updated list and try again.');
+    if(sourceTripId){
+     const source=(await tx.get(doc(trips,sourceTripId))).data();
+     if(!source?.archived||source.removed)throw safeError('This trip is no longer in Past trips. Close this review and check the list.');
+     const originals=await Promise.all(newRows.map(row=>tx.get(doc(items,row.sourceId))));
+     for(const [index,row] of newRows.entries()){
+      const item=originals[index].data();
+      if(!item||item.removed||item.bought||restockLocation(item)!==sourceTripId||item.revision!==row.sourceRevision||
+         !equal(validate(validateRestock,item),row.input)){
+       throw safeError('The remaining items changed. Close this review and open it again.');
+      }
+     }
+    }
+    const inList=placement.tripId?query(items,where('tripId','==',location)):items;
+    const existing=await getDocsFromServer(inList);
+    const names=new Set(existing.docs.filter(snapshot=>!ids.has(snapshot.id)).map(snapshot=>snapshot.data())
+     .filter(item=>!item.removed&&restockLocation(item)===location).map(item=>restockNameKey(item.title)));
+    const duplicate=newRows.find(row=>names.has(restockNameKey(row.input.title)));
+    if(duplicate)throw safeError(`“${duplicate.input.title}” is already in this list. Open the latest review.`);
+    userStill(user);
+    for(const {ref,fields} of newRows)tx.set(ref,{...fields,bought:false,boughtBy:null,boughtName:null,boughtAt:null,
+     revision:1,createdBy:user.uid,createdAt:serverTimestamp(),...stamps(user)});
+    touch(tx,trip,user);
+   });
+  },
   buyRestockAgain:(id,input,revision)=>saveItem(id,input,revision,{again:true}),
   copyRestock:(id,sourceId,input,sourceRevision)=>saveItem(id,input,null,{copyId:sourceId,copyRevision:sourceRevision}),
   saveRestockTrip:(id,input,revision)=>saveEntity(doc(trips,id),input,revision,validateRestockTrip,{archived:false,itemsRevision:0}),

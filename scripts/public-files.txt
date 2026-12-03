@@ -50,6 +50,7 @@ public/reset-model.js
 public/reset-transaction.js
 public/reset-view.js
 public/restock-backend.js
+public/restock-batch.js
 public/restock.js
 public/robots.txt
 public/savings.js
