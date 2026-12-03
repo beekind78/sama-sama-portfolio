@@ -1,4 +1,5 @@
 import {dayKey, safeError, validDate} from './core.js';
+import {billsForMonth} from './bills.js';
 
 // The calendar stores dates through 2100. The last seven days can belong to
 // the pay cycle named January 2101, even though their own dates are in 2100.
@@ -83,6 +84,27 @@ const isConfirmedPayment = (bill, today) => bill.paid === true && !bill.removed
   && validDate(bill.paymentDate) && bill.paymentDate <= today && isAmount(bill.amountSen);
 
 const withinPeriod = (date, period) => date >= period.start && date < period.endExclusive;
+
+export function unpaidBillsForCycle(plans, records, period, today = dayKey()) {
+  const due = [], overdue = [];
+  let total = 0;
+  if (period?.mode !== 'cycle' || !validDate(today) || !withinPeriod(today, period)) {
+    return {due, overdue, total};
+  }
+  const previousMonthStart = shiftMonth(today.slice(0, 7), -1) + '-01';
+  const firstDueDate = period.start < previousMonthStart ? period.start : previousMonthStart;
+  const activePlans = plans.filter(plan => !plan.removed);
+  for (let month = firstDueDate.slice(0, 7); month + '-01' < period.endExclusive; month = shiftMonth(month, 1)) {
+    for (const bill of billsForMonth(activePlans, records, month)) {
+      if (bill.paid || bill.removed || !validDate(bill.dueDate) || !isAmount(bill.amountSen)
+          || bill.dueDate < firstDueDate || bill.dueDate >= period.endExclusive) continue;
+      const group = bill.dueDate < today ? overdue : due;
+      group.push(bill);
+      total += bill.amountSen;
+    }
+  }
+  return {due, overdue, total};
+}
 
 export function paidBillsForPeriod(billRecords, period, today = dayKey()) {
   if (!period || !validDate(today)) return [];

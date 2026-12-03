@@ -1,5 +1,6 @@
 import {addDays} from './calendar.js';
 import {dayKey} from './core.js';
+import {billSchedule} from './bills.js';
 import {currentFinanceMonth, financePeriod} from './finance.js';
 import {planChatSend} from './chat.js';
 
@@ -9,6 +10,11 @@ export function createSampleData(now = Date.now()) {
   const dueDate = `${cycle.month}-03`;
   const meta = {revision: 1, createdBy: 'maya', updatedBy: 'maya', createdAt: now, updatedAt: now};
   const bill = {title: 'Home internet', note: '', amountSen: 11000, repeat: 'monthly', anchorDay: 3};
+  const oneTimeBill = (id, title, amountSen, due) => {
+    const month = due.slice(0, 7);
+    const fields = {title, note: '', amountSen, repeat: 'none', anchorDay: Number(due.slice(-2))};
+    return {...meta, id, startMonth: month, schedules: [billSchedule(fields, month)]};
+  };
   const chat = [
     ['adam', 'Can you meet me outside the café? I saved us a table.'],
     ['maya', 'Yep, I’ll bring the picnic list.'],
@@ -33,9 +39,14 @@ export function createSampleData(now = Date.now()) {
       {...meta, id: 'picnic', seriesId: 'picnic', title: 'Pack the picnic tote', dueDate: addDays(today, 1), assignee: 'adam', assignedBy: 'maya', repeat: 'none', done: false, priority: false, note: ''},
     ],
     events: [{...meta, id: 'clinic', title: 'Clinic visit', date: addDays(today, 1), type: 'Appointment', repeat: 'none', allDay: false, startTime: '17:15', endTime: '17:45', place: 'Sample clinic', note: '', cancelled: false}],
-    income: [{...meta, id: 'salary', title: 'Monthly salary', amountSen: 325000, date: cycle.start, receivedBy: 'maya', note: '', removed: false}],
+    // RM1,394.20 received less the RM194.20 already recorded leaves RM1,200.00.
+    income: [{...meta, id: 'salary', title: 'Monthly salary', amountSen: 139420, date: cycle.start, receivedBy: 'maya', note: '', removed: false}],
     expenses: [{...meta, id: 'groceries', title: 'Groceries', amountSen: 8420, date: today, category: 'Food', paidBy: 'maya', note: '', removed: false}],
-    bills: [{...meta, id: 'internet', startMonth: cycle.month, schedules: [{fromMonth: cycle.month, ...bill}]}],
+    bills: [
+      {...meta, id: 'internet', startMonth: cycle.month, schedules: [{fromMonth: cycle.month, ...bill}]},
+      oneTimeBill('sample-water', 'Sample water bill', 10000, cycle.start),
+      oneTimeBill('sample-rent', 'Sample rent', 35000, addDays(cycle.endExclusive, -1)),
+    ],
     billRecords: [{...meta, ...bill, id: `internet__${cycle.month}`, billId: 'internet', month: cycle.month, dueDate, paymentDate: cycle.start, paid: true, paidBy: 'maya', paidName: 'Maya', paidAt: now}],
     notes: [{...meta, id: 'picnic-note', title: 'Picnic checklist', body: 'Saturday at the park, if the weather holds.', type: 'checklist', pinned: true, removed: false}],
     noteItems: [

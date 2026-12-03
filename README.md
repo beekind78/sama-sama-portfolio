@@ -5,23 +5,25 @@ A shared organizer for couples to track tasks, bills, and everyday spending. The
 **[Try the demo](https://beekind78.github.io/sama-sama-portfolio/)** · [Read the case study](docs/update-case-study.md) · [View tests](https://github.com/beekind78/sama-sama-portfolio/actions/workflows/verify.yml)
 
 <a href="docs/demo-home.png"><img src="docs/demo-home.png" alt="Home showing the quick expense button and the shared tasks for Maya and Adam" width="245"></a>
-<a href="docs/demo-finance.png"><img src="docs/demo-finance.png" alt="Finance showing money in, money out, and paid bills for the selected pay cycle" width="245"></a>
+<a href="docs/demo-finance.png"><img src="docs/demo-finance.png" alt="Finance showing RM450 in unpaid bills and RM750 estimated after bills" width="245"></a>
 
-*Home for everyday actions. Finance for the pay-cycle totals.*
+*Home for everyday actions. Finance for planning the current pay cycle.*
 
 ## Try it in 30 seconds
 
-1. On **Home**, tap **Add expense**. Log a coffee for RM18.50 and select Adam as the payer.
-2. Open **Finance → Expenses** to find the coffee and the updated total. Reload to see the entry persist in the same browser.
+1. Open **Finance → Pay cycle** on a fresh demo. The example shows **RM450.00** still to pay and **RM750.00** estimated after bills.
+2. Tap the circle beside **Sample water bill** and choose **Mark paid** with today's date. **Money out** goes from RM194.20 to RM294.20, and **Bills still to pay** drops to RM350.00. The estimate stays at RM750.00 because the RM100.00 bill moves from unpaid bills into recorded payments.
+3. Tap **Undo** to restore the bill, or reload to see the saved payment.
 
 To try the other flows:
 
 - **Calendar**. Open **New event** and set **Starts** to 23:30. **Ends** moves to 00:30 with the next day's date. Set your own end time to keep that duration when you move the start.
 - **Chat**. Swipe right on Adam's message, or open its options and choose **Reply**. Send a reply and tap the quote to find the original message. The **+** button opens the photo controls.
 - **Back**. Go to **Home → Finance → Calendar**, then use browser Back to reach Home. From **Bills**, Back goes to Finance first.
+- **Expenses**. On **Home**, tap **Add expense**, log a coffee for RM18.50 with Adam as payer, and find it under **Finance → Expenses** after reloading.
 - **Finance**. Open **Paid bills → Home internet** and compare **Paid on** with **Due on**.
 
-Changes stay in this browser. **Reset demo** restores the fictional starting records.
+Changes stay in this browser. **Reset demo** clears your edits and loads a fresh set of fictional records.
 
 ## Run locally
 
@@ -35,8 +37,8 @@ Open [the local demo](http://127.0.0.1:8792/) in a browser.
 
 ## Design and implementation
 
-- The HTML, CSS, and JavaScript are based on the private app's v1.32.1 release. The demo uses a local storage adapter with fictional profiles and browser-only data.
-- Finance stores amounts in integer sen and uses Malaysia dates. Paid bills are grouped by actual payment date in the dashboard. The bill's due date remains available for planning.
+- The HTML, CSS, and JavaScript started from the private app's v1.32.1 release. The demo uses a local storage adapter with fictional profiles and browser-only data.
+- Finance stores amounts in integer sen and uses Malaysia dates. Payments count on the date they were made. The bill planning card uses each occurrence's due date, even when a pay cycle crosses a month boundary. The estimate subtracts the displayed unpaid bills from recorded net cash flow.
 - Calendar stores local dates and times with a separate end date for overnight events. Chat saves a short quote from the original message so the reply survives a reload.
 - Navigation stores view snapshots in memory and uses the nearest parent screen for Back. Switching main tabs reuses one browser history entry when there is no Forward history to clear.
 - The separate demo service worker caches the app shell. The sample records use browser storage under the `sama-sama-demo:` prefix. The source includes the version-aware updater and tests for its genuinely waiting update and draft guard.
