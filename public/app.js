@@ -11,7 +11,7 @@ import {esc, dayKey, daysTogether, millis, weekStart, taskGroup, friendlyError, 
 import {EVENT_TYPES, EVENT_ICONS, DEFAULT_EVENT_MINUTES, babyAppointmentGroups, babyAppointmentMatch, validateEvent, addDays, monthInfo, shiftMonth, shiftCalendarWeek, eventPlaceLink, eventsInRange, eventDuration, shiftEventEnd, eventEndDate, eventLastDate, nextOccurrence, selectedOccurrence, nextAppointment, googleCalendarLink} from './calendar.js';
 import {validMonth, validateBill, billForMonth, billsForMonth, billTotals, searchBills} from './bills.js';
 import {EXPENSE_CATEGORIES, validateExpense, validateIncome, sortedExpenses, moneyEntriesForMonth, expensesForMonth, expenseSummary} from './expenses.js';
-import {cashFlowForPeriod,currentFinanceMonth,financePeriod,matchingBillExpense,paidBillsForPeriod} from './finance.js';
+import {cashFlowForPeriod,currentFinanceMonth,financePeriod,matchingBillExpense,paidBillsForPeriod,unpaidBillsForCycle} from './finance.js';
 import {WISH_CATEGORIES, validateWish, wishLinkInfo, sortedWishes} from './wishlist.js';
 import {validateSavingsGoal,validateSavingsEntry,savingsTotal,sortedSavingsGoals,savingsEntriesFor} from './savings.js';
 import {validateNote,validateNoteItem,noteItemsFor,checklistSummary,noteActivity,sortedNotes} from './notes.js';
@@ -31,7 +31,7 @@ import {photoReference,samePhoto} from './media-model.js';
 import {backupParts,buildBackupPart,requiredPhotos} from './backup.js';
 import {RESTOCK_CATEGORIES, RESTOCK_SUGGESTIONS, validateRestock, shopLinkInfo, sortedRestock, restockMatches, restockMatch, restockGroups,restockLocation,restockItemsFor,validateRestockTrip,restockTripMatch,activeRestockTrips,preferredRestockTrip} from './restock.js';
 
-const APP_VERSION='1.32.1';
+const APP_VERSION='1.32.2';
 const root=document.getElementById('ols-preview'), main=document.getElementById('ols-main'), nav=document.getElementById('ols-nav');
 const fab=document.getElementById('ols-fab'), overlay=document.getElementById('ols-overlay'), connection=document.getElementById('connection');
 const pages=['Home','Finance','Planner','Tasks','Restock','Calendar','More','Settings','Chat','Baby','Bills','Expenses','Income','Wishlist','Savings','Notes','Recipes','Memories'];
@@ -634,7 +634,24 @@ function financePage(){
    </dl>
    ${data.billRecords.some(bill=>bill.paid&&!bill.paymentDate)?'<p class="ols-note finance-review-note">Paid bills with no payment date stay out of cash flow until you review them in Bills.</p>':''}
   </section>
+  ${cycle&&current?financeBillsToPayCard(period,net):''}
   <div class="ols-panel">${tools.map(([name,glyph,copy])=>`<button class="ols-menu" data-page="${name}"><span class="ols-icon-tile">${icon(glyph)}</span><div><b>${name}</b><p class="ols-meta">${copy}</p></div>${icon('right')}</button>`).join('')}</div>`;
+}
+function financeBillsToPayCard(period,net){
+ const {due,overdue,total}=unpaidBillsForCycle(data.bills,data.billRecords,period);
+ const group=(label,items,key)=>items.length?`<details class="ols-group finance-due-group" data-group="${key}" ${closingGroups.get(key)!==false?'open':''}>
+  <summary><h3>${label}</h3><span>${esc(money(billTotals(items).remaining))} ${icon('down')}</span></summary>
+  <div class="journal-rows">${items.map(bill=>billRow(bill,{compact:true})).join('')}</div>
+ </details>`:'';
+ const estimate=net-total;
+ return `<section class="ols-panel finance-bills-to-pay" aria-labelledby="finance-bills-to-pay">
+  <div class="finance-due-heading"><h2 id="finance-bills-to-pay">Bills still to pay</h2><strong data-finance-unpaid-total>${esc(money(total))}</strong></div>
+  <dl class="cash-flow-values"><div class="cash-flow-net"><dt>Estimated after bills</dt><dd data-sign="${estimate<0?'negative':estimate>0?'positive':'zero'}">${esc(money(estimate))}</dd></div></dl>
+  <p class="ols-note">Net cash flow minus the unpaid bills shown here.</p>
+  ${group('Overdue',overdue,'finance-due-overdue')}
+  ${group('Due this cycle',due,'finance-due-upcoming')}
+  ${!due.length&&!overdue.length?'<p class="ols-note">No unpaid bills due by the end of this cycle.</p>':''}
+ </section>`;
 }
 function openFinancePaidBills(){
  ensureNavigation()?.visit(()=>{
@@ -905,13 +922,13 @@ const billVersion=b=>({planRevision:b.planRevision,recordRevision:b.recordRevisi
 const billKindLabel=kind=>kind==='loan'?'Loan':kind==='statement'?'Credit card statement':'';
 const billAmountLabel=kind=>kind==='loan'?'Instalment amount (RM)':kind==='statement'?'Statement amount (RM)':'Amount (RM)';
 function billPayAttributes(b,paid){return `data-bill-pay="${esc(b.id)}" data-month="${esc(b.month)}" data-paid="${paid}" data-plan-revision="${b.planRevision}" data-record-revision="${b.recordRevision}"`;}
-function billRow(b,{showIcon=false}={}){
+function billRow(b,{showIcon=false,compact=false}={}){
  const glyph=showIcon?`<span class="journal-bill-icon">${icon('receipt')}</span>`:'';
  const kind=billKindLabel(b.kind),repeat=b.kind==='statement'?'':b.repeat==='monthly'?'Monthly':'Once';
  const payment=b.paymentDate?`Paid ${dateText(b.paymentDate)}`:'Payment date needed';
  const open=`data-bill="${esc(b.id)}" data-month="${esc(b.month)}"`;
  const check=b.paid?`${open} aria-label="View payment for ${esc(b.title)}"`:`${billPayAttributes(b,true)} aria-label="Mark ${esc(b.title)} paid, ${esc(dateText(b.dueDate))}"`;
- return `<div class="ols-row bill-row"><button class="ols-check ${b.paid?'done':''} ${b.repeat==='monthly'?'recurring':''}" ${check}><span class="ols-check-circle">${b.paid?icon('check'):''}</span></button><div class="ols-row-content"><button class="row-open" ${open} aria-label="${b.paid?'View':'Edit'} bill ${esc(b.title)}, ${esc(dateText(b.dueDate))}"><b>${glyph}${esc(b.title)} <span class="bill-amount">${esc(money(b.amountSen))}</span></b>${meta(`Due ${dateText(b.dueDate)}`,kind,repeat)}${b.paid?meta(payment):meta(b.dueDate<dayKey()?'Overdue':'Unpaid')}${!b.paid&&b.note?`<span class="restock-note">${esc(b.note)}</span>`:''}</button></div>${icon('right')}</div>`;
+ return `<div class="ols-row bill-row"><button class="ols-check ${b.paid?'done':''} ${b.repeat==='monthly'?'recurring':''}" ${check}><span class="ols-check-circle">${b.paid?icon('check'):''}</span></button><div class="ols-row-content"><button class="row-open" ${open} aria-label="${b.paid?'View':'Edit'} bill ${esc(b.title)}, ${esc(dateText(b.dueDate))}"><b>${glyph}${esc(b.title)} <span class="bill-amount">${esc(money(b.amountSen))}</span></b>${meta(`Due ${dateText(b.dueDate)}`,kind,repeat)}${compact?'':b.paid?meta(payment):meta(b.dueDate<dayKey()?'Overdue':'Unpaid')}${!compact&&!b.paid&&b.note?`<span class="restock-note">${esc(b.note)}</span>`:''}</button></div>${icon('right')}</div>`;
 }
 function billsPage(list=billsForMonth(data.bills,data.billRecords,billMonth)){
  const month=monthInfo(billMonth+'-01');
@@ -1638,7 +1655,7 @@ function confirmEventState(id,cancelled,revision){
  const submit=overlay.querySelector('[type="submit"]');if(submit)submit.textContent=cancelled?'Cancel event':'Restore event';
 }
 function more(){return heading('Our space','All the pieces of our life, together.')+`<button class="ols-panel ols-chat-card" data-page="Baby"><span class="ols-icon-tile">${icon('sprout')}</span><div class="ols-copy"><h2>Our little world</h2><p class="ols-meta">Feeds, diapers and little rests</p></div>${icon('right')}</button><div class="ols-panel">${[...featureList.filter(x=>x[0]!=='Baby'),['Settings','settings','Make this space ours']].map(([n,i,s])=>`<button class="ols-menu" data-page="${n}"><span class="ols-icon-tile">${icon(i)}</span><div><b>${n}</b><p class="ols-meta">${s}${['Settings','Bills','Expenses','Wishlist','Savings','Notes','Recipes','Memories'].includes(n)?'':' · Coming soon'}</p></div>${icon('right')}</button>`).join('')}</div>`;}
-function settings(){return heading('Settings','',true)+`<div class="ols-panel"><div class="ols-row">${pair()}<div class="profile-label"><b>${esc(myName())} &amp; ${esc(partnerName())}</b>${meta('Sample profiles')}</div></div></div><div class="ols-panel settings-card"><h3>Appearance</h3><div class="ols-setting-pills">${['light','dark','auto'].map(t=>`<button data-theme="${t}" class="${theme===t?'active':''}" aria-pressed="${theme===t}">${t==='auto'?'Automatic':t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div></div><p class="footer-note">Portfolio demo · Based on v${APP_VERSION}<br>Dates follow Malaysia time.</p>`;}
+function settings(){return heading('Settings','',true)+`<div class="ols-panel"><div class="ols-row">${pair()}<div class="profile-label"><b>${esc(myName())} &amp; ${esc(partnerName())}</b>${meta('Sample profiles')}</div></div></div><div class="ols-panel settings-card"><h3>Appearance</h3><div class="ols-setting-pills">${['light','dark','auto'].map(t=>`<button data-theme="${t}" class="${theme===t?'active':''}" aria-pressed="${theme===t}">${t==='auto'?'Automatic':t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div></div><p class="footer-note">Portfolio demo · v${APP_VERSION}<br>Dates follow Malaysia time.</p>`;}
 
 function renderSearch(){
  const target=document.getElementById('search-results');if(!target)return;

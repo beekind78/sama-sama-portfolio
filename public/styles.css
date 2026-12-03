@@ -297,6 +297,16 @@
 #ols-preview .cash-flow-net dd[data-sign="positive"]{color:var(--cash-in)}
 #ols-preview .cash-flow-net dd[data-sign="negative"]{color:var(--cash-out)}
 #ols-preview .cash-flow>.ols-note{margin-top:10px}
+#ols-preview .finance-bills-to-pay { padding:14px 16px; }
+#ols-preview .finance-due-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; }
+#ols-preview .finance-due-heading h2 { margin:0; font-size:17px; }
+#ols-preview .finance-due-heading strong { margin-inline-start:auto; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#ols-preview .finance-due-group { margin-top:8px; border-top:1px solid var(--o-line); }
+#ols-preview .finance-due-group summary { min-height:44px; padding-inline:0; }
+#ols-preview .finance-due-group summary h3 { font-size:14px; }
+#ols-preview .finance-due-group summary > span { flex:none; font-size:13px; font-variant-numeric:tabular-nums; }
+#ols-preview .finance-bills-to-pay .cash-flow-values { margin-top:12px; }
+#ols-preview .finance-bills-to-pay > .ols-note { margin:6px 0 0; }
 #ols-preview .bill-payment-actions{flex-wrap:wrap;margin-top:14px}
 #ols-preview .bill-payment-actions button{flex:1 1 120px}
 #ols-preview p.income-total{margin-top:10px;text-align:center;color:var(--o-muted);overflow-wrap:anywhere}

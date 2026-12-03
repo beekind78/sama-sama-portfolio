@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {dayKey} from '../public/core.js';
+import {billRecordId,billSchedule,validateBill} from '../public/bills.js';
 import {
   financePeriod, currentFinanceMonth, validatePayCycleStart,
-  validateBillPaymentDate, matchingBillExpense, cashFlowForPeriod, paidBillsForPeriod,
+  validateBillPaymentDate, matchingBillExpense, cashFlowForPeriod, paidBillsForPeriod, unpaidBillsForCycle,
 } from '../public/finance.js';
 
 test('paid detail reconciles with cash flow by actual date, separately from billing month', () => {
@@ -129,4 +130,86 @@ test('confirmed bill links consume an Expense once even if its old-client date o
   assert.equal(total(october,[paid],[{...expense,removed:true}]).paidBills, 40000);
   assert.equal(total(october,[paid],[]).paidBills, 40000);
   assert.equal(total(october,[paid,{...paid,billId:'separate-bill'}]).paidBills, 80000);
+});
+
+function bill(id,dueDate,amount='50.00',repeat='none') {
+ const startMonth=dueDate.slice(0,7);
+ return {id,revision:1,startMonth,schedules:[billSchedule(validateBill({title:id,dueDate,amount,repeat}),startMonth)]};
+}
+const occurrence=(b)=>[b.id,b.month,b.dueDate];
+
+test('recurring bill occurrences retain their months and classify by actual due date',()=>{
+ const cycle=financePeriod('cycle','2026-12');
+ const plans=[
+  bill('outside-carryover','2026-10-31'),bill('carryover','2026-11-04'),
+  bill('monthly','2026-11-01','10.11','monthly'),bill('first-day','2026-11-25'),
+  bill('last-day','2026-12-24','100.05'),bill('next-cycle','2026-12-25'),
+ ];
+ const {due,overdue,total}=unpaidBillsForCycle(plans,[],cycle,'2026-12-01');
+ assert.deepEqual(overdue.map(occurrence),[
+  ['monthly','2026-11','2026-11-01'],['carryover','2026-11','2026-11-04'],['first-day','2026-11','2026-11-25'],
+ ]);
+ assert.deepEqual(due.map(occurrence),[
+  ['monthly','2026-12','2026-12-01'],['last-day','2026-12','2026-12-24'],
+ ]);
+ assert.equal(total,22027);
+});
+
+test('custom cycle can span three months and includes overdue entries from its earlier days',()=>{
+ const cycle=financePeriod('cycle','2027-02',{'2027-02':'2027-01-04','2027-03':'2027-03-12'});
+ const plans=[
+  bill('too-old','2027-01-03'),bill('cycle-start','2027-01-04'),bill('monthly','2027-01-31','59.00','monthly'),
+  bill('cycle-end','2027-03-11'),bill('outside-cycle','2027-03-12'),
+ ];
+ const {due,overdue}=unpaidBillsForCycle(plans,[],cycle,'2027-03-01');
+ assert.deepEqual(overdue.map(occurrence),[
+  ['cycle-start','2027-01','2027-01-04'],['monthly','2027-01','2027-01-31'],['monthly','2027-02','2027-02-28'],
+ ]);
+ assert.deepEqual(due.map(occurrence),[['cycle-end','2027-03','2027-03-11']]);
+});
+
+test('paid and removed occurrences and calendars outside the current cycle do not reserve money',()=>{
+ const cycle=financePeriod('cycle','2027-01');
+ const plans=[
+  bill('old-paid','2026-12-29'),bill('month-edit','2027-01-09'),bill('removed-occurrence','2027-01-11'),
+  {...bill('removed-plan','2027-01-10'),removed:true},bill('final-day','2027-01-24'),bill('next-cycle','2027-01-25'),
+ ];
+ const record=(billId,month,fields)=>({id:billRecordId(billId,month),billId,month,revision:1,title:billId,...fields});
+ const records=[
+  record('old-paid','2026-12',{paid:true,dueDate:'2026-12-29',amountSen:5000}),
+  record('removed-occurrence','2027-01',{removed:true,dueDate:'2027-01-11',amountSen:5000}),
+  record('month-edit','2027-01',{paid:false,dueDate:'2027-01-12',amountSen:1500}),
+ ];
+ const {due,overdue,total}=unpaidBillsForCycle(plans,records,cycle,'2027-01-03');
+ assert.deepEqual(overdue,[]);
+ assert.deepEqual(due.map(occurrence),[['month-edit','2027-01','2027-01-12'],['final-day','2027-01','2027-01-24']]);
+ assert.equal(total,6500);
+ const empty={due:[],overdue:[],total:0};
+ assert.deepEqual(unpaidBillsForCycle(plans,[],cycle,'2026-12-24'),empty);
+ assert.deepEqual(unpaidBillsForCycle(plans,[],cycle,'2027-01-25'),empty);
+ assert.deepEqual(unpaidBillsForCycle(plans,[],financePeriod('calendar','2027-01'),'2027-01-03'),empty);
+});
+
+test('on-cycle payment moves once from reserved amounts into actual cash flow',()=>{
+ const cycle=financePeriod('cycle','2026-12'),today='2026-12-02';
+ const income=[{date:'2026-11-25',amountSen:140000}];
+ const expenses=[{id:'food',date:'2026-11-26',amountSen:20000}];
+ const plans=[bill('bill-to-pay','2026-11-29','50.00'),bill('rent','2026-12-21','400.00')];
+ const payment={id:'bill-to-pay__2026-11',billId:'bill-to-pay',month:'2026-11',revision:1,title:'bill-to-pay',paid:true,dueDate:'2026-11-29',paymentDate:today,amountSen:5000};
+ const netAfter=(records,list=expenses)=>{
+  const cash=cashFlowForPeriod(income,list,records,cycle,today);
+  return [cash.outflow,cash.net-unpaidBillsForCycle(plans,records,cycle,today).total];
+ };
+ assert.deepEqual(netAfter([]),[20000,75000]);
+ assert.deepEqual(netAfter([payment]),[25000,75000]);
+ const expense=[...expenses,{id:'existing-payment',date:today,amountSen:5000}];
+ assert.deepEqual(netAfter([{...payment,linkedExpenseId:'existing-payment'}],expense),[25000,75000]);
+ assert.deepEqual(netAfter([{...payment,paymentDate:'2026-11-24'}]),[20000,80000]);
+});
+
+test('the last supported year has a bounded month traversal',()=>{
+ const cycle=financePeriod('cycle','2101-01');
+ const {overdue,due}=unpaidBillsForCycle([bill('last','2100-12-30')],[],cycle,'2100-12-31');
+ assert.deepEqual(overdue.map(occurrence),[['last','2100-12','2100-12-30']]);
+ assert.deepEqual(due,[]);
 });

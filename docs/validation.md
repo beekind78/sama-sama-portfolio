@@ -1,5 +1,12 @@
 # Portfolio verification
 
+## Pay-cycle bill planning · v1.32.2 local candidate
+
+- The 82-test suite passed. Seven new regression cases cover forecasting across months and years, recurring and edited occurrences, cycle boundaries, the sample ledger, and preserving the original billing month when recording a payment.
+- At 390 CSS pixels in Chromium Light and 320 CSS pixels in WebKit Dark, the fresh demo started with RM194.20 in Money out, RM450.00 still to pay, and RM750.00 estimated after bills. Marking the previous-month water bill paid increased Money out to RM294.20 and reduced unpaid bills to RM350.00. Cancel, Undo, reload, and Reset demo behaved as expected. Linking a previously logged expense to the rent payment kept Money out unchanged for that payment. Both browser runs completed with zero external requests, failed responses, or page errors.
+- An independent Chromium upgrade check served the published v1.32.1 snapshot and this candidate at the same project path. The v1.32.2 service worker waited while a Calendar draft was open. After the draft closed and Update now was applied, the new worker controlled the page and browser storage retained the saved expense and event without adding the new fixtures to that store.
+- The Finance screenshot uses a fresh fictional household. The proposed Git snapshot passed the publication checker. Native iPhone review and GitHub Actions for this candidate are pending.
+
 ## Calendar, Chat Reply, and Back
 
 - The demo suite passed 75 Node.js tests. It covers custom event duration, midnight and year boundaries, old same-day events, reply storage and retries, and hierarchical browser history.

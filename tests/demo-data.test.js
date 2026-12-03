@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSampleData} from '../public/demo-data.js';
-import {cashFlowForPeriod, currentFinanceMonth, financePeriod, paidBillsForPeriod} from '../public/finance.js';
+import {dayKey} from '../public/core.js';
+import {cashFlowForPeriod, currentFinanceMonth, financePeriod, paidBillsForPeriod, unpaidBillsForCycle} from '../public/finance.js';
 
 test('the sample paid bill crosses two calendar months and reconciles inside its pay cycle', () => {
   for (const today of ['2026-11-20', '2026-11-29', '2027-01-01']) {
@@ -23,10 +24,22 @@ test('the seed supplies a pinned message with chat on either side, and each rese
   assert.equal(createSampleData(now).expenses.length, 1);
 });
 
+test('the fresh bill-planning example reconciles to RM750 across calendar months', () => {
+  for (const today of ['2026-11-25','2026-12-03','2026-12-24','2026-12-25','2027-01-01']) {
+    const data = createSampleData(Date.parse(today + 'T04:00:00Z'));
+    const cycle = financePeriod('cycle', currentFinanceMonth('cycle', {}, today));
+    const {due,overdue,total} = unpaidBillsForCycle(data.bills,data.billRecords,cycle,today);
+    const {net,outflow} = cashFlowForPeriod(data.income,data.expenses,data.billRecords,cycle,today);
+    assert.deepEqual([...overdue,...due].map(bill=>bill.id),['sample-water','sample-rent']);
+    assert.notEqual([...overdue,...due][0].month,[...overdue,...due][1].month);
+    assert.deepEqual({outflow,total,estimate:net-total},{outflow:19420,total:45000,estimate:75000});
+  }
+});
+
 const recordsKey = 'sama-sama-demo:records:v1';
 const readRecords = () => JSON.parse(localStorage.getItem(recordsKey));
 
-async function demoWithSavedRecords() {
+async function demoWithSavedRecords(now = Date.UTC(2026, 10, 29, 4)) {
   const values = new Map();
   globalThis.window ??= new EventTarget();
   globalThis.localStorage = {
@@ -34,11 +47,32 @@ async function demoWithSavedRecords() {
     setItem: (key, value) => values.set(key, String(value)),
   };
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: true } });
-  const records = createSampleData(Date.UTC(2026, 10, 29, 4));
+  const records = createSampleData(now);
   localStorage.setItem(recordsKey, JSON.stringify(records));
   const {createBackend} = await import('../public/demo-backend.js');
   return {createBackend, records};
 }
+
+test('a demo payment saves the original billing month and Undo returns the amount to unpaid', async () => {
+  const now=Date.now(),today=dayKey(new Date(now)),cycle=financePeriod('cycle',currentFinanceMonth('cycle',{},today));
+  const {createBackend,records}=await demoWithSavedRecords(now);
+  const {due,overdue}=unpaidBillsForCycle(records.bills,records.billRecords,cycle,today);
+  const water=[...overdue,...due].find(bill=>bill.id==='sample-water');
+  const demo=await createBackend();
+  const verify=(expectedOutflow,expectedUnpaid)=>{
+    const data=readRecords();
+    const {outflow,net}=cashFlowForPeriod(data.income,data.expenses,data.billRecords,cycle,today);
+    const {total}=unpaidBillsForCycle(data.bills,data.billRecords,cycle,today);
+    assert.deepEqual({outflow,total,estimate:net-total},{outflow:expectedOutflow,total:expectedUnpaid,estimate:75000});
+  };
+  const revision=await demo.markBill(water.id,water.month,true,'Maya',{planRevision:1,recordRevision:0},{paymentDate:today});
+  const saved=readRecords().billRecords.find(bill=>bill.id===water.id+'__'+water.month);
+  assert.equal(saved.paymentDate,today);
+  verify(29420,35000);
+  const reopened=await createBackend();
+  await reopened.markBill(water.id,water.month,false,'Maya',revision);
+  verify(19420,45000);
+});
 
 test('a reply survives reopening the demo and a retry keeps only one saved message', async () => {
   const {createBackend, records} = await demoWithSavedRecords();
