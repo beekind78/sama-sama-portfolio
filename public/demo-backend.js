@@ -15,6 +15,8 @@ import {restockLocation,validateRestock} from './restock.js';
 import {canLinkPurchaseExpense,keepGeneratedPurchaseExpense,similarPurchaseExpenses} from './shopee-purchase.js';
 import {validateExpense,validateIncome} from './expenses.js';
 import {validateSavingsGoal,validateSavingsEntry} from './savings.js';
+import {validateAsset,validateAssetBalance} from './savings-assets.js';
+import {changeGroceryPayment,finishGroceryTrip,undoGroceryPayment} from './groceries.js';
 import {validateNote,validateNoteItem} from './notes.js';
 import {validateWish} from './wishlist.js';
 import {validateRecipe} from './recipes.js';
@@ -35,7 +37,10 @@ const historyListeners = new Set();
 function load() {
  try {
   const stored = localStorage.getItem(RECORDS_KEY);
-  if (stored) return withTripSamples(withShopeeSample(JSON.parse(stored)));
+  if (stored) {
+   const parsed = JSON.parse(stored);
+   return withTripSamples(withShopeeSample({...parsed, savingsAssets:Array.isArray(parsed.savingsAssets)?parsed.savingsAssets:[]}));
+  }
  } catch {}
  return createSampleData();
 }
@@ -45,7 +50,7 @@ export function resetDemoStorage() {
  }
  sessionStorage.removeItem(SESSION_KEY);
 }
-function emit(){emitChat();if(callback){const d=load();for(const k of ['space','profiles','tasks','restock','restockTrips','restockShortcuts','events','bills','billRecords','expenses','income','wishes','savingsGoals','savingsEntries','notes','noteItems','recipes','memories','albums','baby','babyLogs','babyGrowth','babyVaccines','babyMilestones','babyDocuments'])callback(k,d[k]||[],false);}}
+function emit(){emitChat();if(callback){const d=load();for(const k of ['space','profiles','tasks','restock','restockTrips','restockShortcuts','events','bills','billRecords','expenses','income','wishes','savingsAssets','savingsGoals','savingsEntries','notes','noteItems','recipes','memories','albums','baby','babyLogs','babyGrowth','babyVaccines','babyMilestones','babyDocuments'])callback(k,d[k]||[],false);}}
 function write(d){localStorage.setItem(RECORDS_KEY,JSON.stringify(d));emit();}
 window.addEventListener('storage',e=>{if(e.key===RECORDS_KEY)emit();});
 
@@ -113,6 +118,39 @@ async function removeSavings(kind,id,removed,name,revision){
  if(item.removed===removed)return {changed:false,revision:item.revision};
  if(item.revision!==revision)throw safeError('This record changed on another device. Open its latest record and try again.');
  Object.assign(item,{removed,removedBy:removed?who:null,removedName:removed?name:null,removedAt:removed?Date.now():null,revision:revision+1,updatedBy:who,updatedAt:Date.now()});write(d);return {changed:true,revision:item.revision};
+}
+async function saveSavingsAsset(id,balanceId,input,isNew){
+ if(!navigator.onLine)throw safeError('You’re offline. Reconnect before saving a change.');
+ const d=load();d.savingsAssets??=[];const asset=d.savingsAssets.find(item=>item.id===id),now=Date.now();
+ if(isNew){
+  if(asset)throw safeError('This asset is already saved. Reopen the form to review it.');
+  const identity=validateAsset(input,d.profiles.map(profile=>profile.id).concat('shared'));
+  const balance=validateAssetBalance(input);
+  d.savingsAssets.push({...identity,id,revision:1,balances:[{...balance,id:balanceId,recordedAt:now,order:1}],createdBy:who,createdAt:now,updatedBy:who,updatedAt:now});
+ }else{
+  if(!asset||asset.removed)throw safeError('This asset is no longer available.');
+  const balance=validateAssetBalance(input),history=asset.balances||[];
+  asset.balances=[...history,{...balance,id:balanceId,recordedAt:now,order:history.length+1}];
+  asset.revision=(asset.revision||0)+1;asset.updatedBy=who;asset.updatedAt=now;
+ }
+ write(d);return id;
+}
+async function writeGroceryPayment(id,revision,request,itemsRevision=null,finish=false){
+ if(!navigator.onLine)throw safeError('You’re offline. Reconnect before saving a change.');
+ const d=load(),actor={uid:who,name:'Maya'},now=Date.now();
+ const token=finish?finishGroceryTrip(d,id,revision,itemsRevision,request,actor,now):changeGroceryPayment(d,id,revision,request,actor,now);
+ write(d);return token;
+}
+async function writeImportedExpenses(entries){
+ if(!navigator.onLine)throw safeError('You’re offline. Reconnect before saving a change.');
+ if(!Array.isArray(entries)||entries.length<1||entries.length>40)throw safeError('Choose between 1 and 40 transactions.');
+ const d=load(),now=Date.now(),seen=new Set();
+ const rows=entries.map(({id,input})=>{
+  if(typeof id!=='string'||!/^[\w-]{1,256}$/.test(id)||seen.has(id)||d.expenses.some(item=>item.id===id))throw safeError('A transaction is already saved. Review the selected rows and try again.');
+  seen.add(id);const fields=validateExpense(input);if(!d.profiles.some(profile=>profile.id===fields.paidBy))throw safeError('Choose who paid for each transaction.');
+  return {...fields,id,revision:1,removed:false,removedBy:null,removedName:null,removedAt:null,createdBy:who,createdAt:now,updatedBy:who,updatedAt:now};
+ });
+ d.expenses.push(...rows);write(d);return rows.length;
 }
 
 
@@ -400,10 +438,16 @@ export async function createBackend(){return {
  setNoteState(entity,id,field,value,name,revision){return changeNotes(entity,id,field,value,name,revision);},
  newSavingsGoalId(){return crypto.randomUUID();},
  newSavingsEntryId(){return crypto.randomUUID();},
+ newSavingsAssetId(){return crypto.randomUUID();},
  saveSavingsGoal(id,input,revision){return saveSavings('goal',id,null,input,revision);},
  saveSavingsEntry(id,goalId,input,revision){return saveSavings('entry',id,goalId,input,revision);},
  removeSavingsGoal(id,removed,name,revision){return removeSavings('goal',id,removed,name,revision);},
  removeSavingsEntry(id,removed,name,revision){return removeSavings('entry',id,removed,name,revision);},
+ saveSavingsAsset(id,balanceId,input,isNew){return saveSavingsAsset(id,balanceId,input,isNew);},
+ saveGroceryPayment(id,revision,request){return writeGroceryPayment(id,revision,request);},
+ finishGroceryTrip(id,revision,itemsRevision,request){return writeGroceryPayment(id,revision,request,itemsRevision,true);},
+ async undoGroceryPayment(token){const d=load();undoGroceryPayment(d,token,{uid:who,name:'Maya'},Date.now());write(d);},
+ saveImportedExpenses(entries){return writeImportedExpenses(entries);},
  newWishId(){return crypto.randomUUID();},
  async saveWish(id,input,revision){
   if(!navigator.onLine)throw safeError('You’re offline. Reconnect before saving a change.');

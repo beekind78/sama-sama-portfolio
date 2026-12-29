@@ -1,0 +1,55 @@
+#ols-preview .baby-pump-side {
+ min-width:0;
+ margin:0 0 14px;
+ padding:0;
+ border:0;
+}
+#ols-preview .baby-pump-side legend {
+ margin:0 0 8px;
+ padding:0;
+ color:var(--o-muted);
+ font-size:13px;
+ font-weight:700;
+}
+#ols-preview .baby-pump-options {
+ display:grid;
+ grid-template-columns:repeat(4,minmax(0,1fr));
+ gap:6px;
+}
+#ols-preview .baby-pump-option {
+ position:relative;
+ min-width:0;
+}
+#ols-preview .baby-pump-option input {
+ position:absolute;
+ inset:0;
+ width:100%;
+ height:100%;
+ margin:0;
+ opacity:0;
+ cursor:pointer;
+}
+#ols-preview .baby-pump-option span {
+ display:grid;
+ min-height:44px;
+ place-items:center;
+ padding:4px;
+ border:1px solid var(--o-line);
+ border-radius:14px;
+ background:var(--o-card);
+ color:var(--o-muted);
+ text-align:center;
+ font-size:13px;
+ font-weight:700;
+ line-height:1.2;
+}
+#ols-preview .baby-pump-option input:checked + span {
+ border-color:var(--o-blue);
+ background:var(--o-soft);
+ color:var(--o-ink);
+}
+#ols-preview .baby-pump-option input:focus-visible + span {
+ outline:2px solid var(--o-blue);
+ outline-offset:2px;
+}
+#ols-preview .baby-pump-option input:disabled + span {opacity:.55}
