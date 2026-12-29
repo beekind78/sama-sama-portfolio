@@ -1,5 +1,11 @@
 # Portfolio verification
 
+## Home, Restock, and Planner · v1.32.5 local candidate
+
+- Chromium Light at 390 CSS pixels and WebKit Dark at 320 CSS pixels verified the centered Home tab, More menu, direct active-trip shortcut, single-item category review and bulk categories. Both runs exercised short, medium and full row drags, confirmation, completion, and Undo.
+- Copying Oats from the fictional past trip preserved the original and added it once to the active trip. The review skipped Rice because the destination already contained it. The copied item survived a reload.
+- Focused regression tests cover Malay quantity parsing, batch saves and duplicate protection, past-trip copy retries, and task removal and restoration. These checks use the browser-local demo and mobile emulation.
+
 ## Shopee purchases · v1.32.4 local candidate
 
 - The 86-test suite passed. Four regression cases cover atomic purchase storage, stale saves, linking an existing Expense once, keeping an edited Expense during Undo, and adding the sample to existing demo storage while preserving saved records.

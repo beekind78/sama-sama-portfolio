@@ -19,6 +19,25 @@ export function withShopeeSample(data, now = Date.now()) {
     restock:restock.some(item=>item.id===sample.id)?restock:[...restock,sample]};
 }
 
+export function withTripSamples(data, now = Date.now()) {
+  if (data.restockSamplesIncluded) return data;
+  const today = dayKey(new Date(now));
+  const meta = {revision:1, createdBy:'maya', updatedBy:'maya', createdAt:now, updatedAt:now};
+  const active = {...meta, id:'sample-weekly-shop', title:'Weekly shop', date:today,
+    place:'', archived:false, itemsRevision:0};
+  const past = {...meta, id:'sample-past-shop', title:'Last week’s shop', date:addDays(today,-7),
+    place:'', archived:true, itemsRevision:0};
+  const items = [
+    {id:'sample-weekly-rice', title:'Rice', quantity:'1 bag', tripId:active.id},
+    {id:'sample-past-rice', title:'Rice', quantity:'1 bag', tripId:past.id},
+    {id:'sample-past-oats', title:'Oats', quantity:'2 packs', tripId:past.id},
+    {id:'sample-past-eggs', title:'Eggs', quantity:'1 tray', tripId:past.id, bought:true, boughtBy:'maya', boughtAt:now-7*86400000},
+  ].map(item=>({...meta, category:'Kitchen', note:'', link:'', listKind:'trip', bought:false,...item}));
+  const appendMissing = (saved, additions)=>[...saved,...additions.filter(item=>!saved.some(row=>row.id===item.id))];
+  return {...data, restockSamplesIncluded:true,
+    restock:appendMissing(data.restock??[],items), restockTrips:appendMissing(data.restockTrips??[],[active,past])};
+}
+
 export function createSampleData(now = Date.now()) {
   const today = dayKey(new Date(now));
   const cycle = financePeriod('cycle', currentFinanceMonth('cycle', {}, today));
@@ -46,7 +65,7 @@ export function createSampleData(now = Date.now()) {
     ...(sender === 'maya' && index < 6 ? {readBy: 'adam', readRevision: 1, readAt: now - 500_000} : {}),
   }));
 
-  return withShopeeSample({
+  return withTripSamples(withShopeeSample({
     space: {relationshipStart: '2023-06-10'},
     profiles: [{id: 'maya', name: 'Maya'}, {id: 'adam', name: 'Adam'}],
     tasks: [
@@ -73,5 +92,5 @@ export function createSampleData(now = Date.now()) {
     restockTrips: [], restockShortcuts: [],
     wishes: [], savingsGoals: [], savingsEntries: [], recipes: [], memories: [], albums: [],
     baby: {}, babyLogs: [], babyGrowth: [], babyVaccines: [], babyMilestones: [], babyDocuments: [],
-  }, now);
+  }, now), now);
 }

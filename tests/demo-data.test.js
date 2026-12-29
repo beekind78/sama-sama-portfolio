@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSampleData} from '../public/demo-data.js';
+import {restockQuickItems} from '../public/restock-batch.js';
 import {dayKey} from '../public/core.js';
 import {cashFlowForPeriod, currentFinanceMonth, financePeriod, paidBillsForPeriod, unpaidBillsForCycle} from '../public/finance.js';
 
@@ -230,4 +231,59 @@ test('an older demo gains the Shopee sample without overwriting saved records or
   saved.restock = saved.restock.filter(item => item.id !== sample.id);
   localStorage.setItem(recordsKey, JSON.stringify(saved));
   assert.deepEqual(await reopenRestock(), saved.restock);
+});
+
+test('Restock parses Malay quantities and reviews one or more items before a batch write', async () => {
+  const {createBackend} = await demoWithSavedRecords();
+  const demo = await createBackend();
+  const location = 'sample-weekly-shop';
+  const parsed = restockQuickItems('kentang 1 biji, bawang merah 2 biji\nbawang putih 3 labu, beras 1,5 kg');
+  assert.deepEqual(parsed, [
+    {title: 'kentang', quantity: '1 biji'}, {title: 'bawang merah', quantity: '2 biji'},
+    {title: 'bawang putih', quantity: '3 labu'}, {title: 'beras', quantity: '1,5 kg'},
+  ]);
+  assert.deepEqual(restockQuickItems('banana 1,'), [{title:'banana',quantity:'1'}]);
+  assert.deepEqual(restockQuickItems('banana'), [{title:'banana',quantity:'1'}]);
+  const entries = parsed.map((fields, i) => ({id: 'batch-' + i, input: {...fields, category: 'Kitchen'}}));
+  await demo.saveRestockBatch(entries, location, 0);
+  const data = readRecords();
+  assert.equal(data.restockTrips.find(trip => trip.id === location).itemsRevision, 1);
+  assert.deepEqual(data.restock.filter(item => item.id.startsWith('batch-')).map(item => ({
+    title: item.title, quantity: item.quantity, category: item.category, tripId: item.tripId,
+  })), parsed.map(item => ({...item, category:'Kitchen', tripId:location})));
+  await demo.saveRestockBatch(entries, location, 0);
+  await assert.rejects(demo.saveRestockBatch([{id:'duplicate',input:entries[0].input}], location, 1), /already in this list/);
+  assert.deepEqual(readRecords(), data);
+});
+
+test('copying a remaining item preserves the past trip and a repeat cannot increase the list twice', async () => {
+  const {createBackend, records} = await demoWithSavedRecords();
+  const source = records.restock.find(item => item.id === 'sample-past-oats');
+  const target = 'sample-weekly-shop';
+  const entry = {id:'oats-copy', input:source, sourceId:source.id, sourceRevision:source.revision};
+  const demo = await createBackend();
+  await demo.saveRestockBatch([entry], target, 0, source.tripId);
+  const reopened = await createBackend();
+  await reopened.saveRestockBatch([entry], target, 0, source.tripId);
+  const saved = readRecords();
+  assert.deepEqual(saved.restock.filter(item => item.tripId === source.tripId), records.restock.filter(item => item.tripId === source.tripId));
+  assert.equal(saved.restock.filter(item => item.tripId === target && item.title === 'Oats').length, 1);
+  const rice = records.restock.find(item => item.id === 'sample-past-rice');
+  await assert.rejects(reopened.saveRestockBatch([{
+    id:'rice-copy', input:rice, sourceId:rice.id, sourceRevision:rice.revision,
+  }], target, 1, source.tripId), /already in this list/);
+  assert.deepEqual(readRecords(), saved);
+});
+
+test('a removed task cannot be completed and can be restored with its due date', async () => {
+  const {createBackend, records} = await demoWithSavedRecords();
+  const task = records.tasks[0], demo = await createBackend();
+  const revision = await demo.setTaskRemoved(task.id, true, task.revision);
+  const reopened = await createBackend();
+  assert.equal(readRecords().tasks.find(row => row.id === task.id).removed, true);
+  await assert.rejects(reopened.completeTask(task.id, true, 'Maya'), /no longer available/);
+  await assert.rejects(reopened.setTaskRemoved(task.id, false, task.revision), /changed/);
+  await reopened.setTaskRemoved(task.id, false, revision);
+  const restored = readRecords().tasks.find(row => row.id === task.id);
+  assert.deepEqual([restored.removed,restored.dueDate,restored.done],[false,task.dueDate,false]);
 });
