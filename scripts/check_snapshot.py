@@ -1,6 +1,7 @@
 """Check the selected Git snapshot before sharing the portfolio repository."""
 
 import argparse
+import hashlib
 import re
 import struct
 import subprocess
@@ -15,6 +16,20 @@ SELF = "scripts/check_snapshot.py"
 TEXT_SUFFIXES = {".txt", ".py", ".js", ".css", ".html", ".json", ".webmanifest", ".md", ".yml", ".yaml"}
 TEXT_NAMES = {".gitignore", ".gitattributes", "LICENSE"}
 BINARY_SUFFIXES = {".png", ".woff2"}
+OCR_MODEL = "public/ocr/eng.traineddata.gz"
+OCR_RUNTIME_SHA256 = {
+    "public/ocr/eng.traineddata.gz": "45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91",
+    "public/ocr/tesseract-core-lstm.wasm.js": "eef5f8b2f8e20e150680b20adaec4a60babafee3adbe8a94583c81fee46e8680",
+    "public/ocr/tesseract-core-relaxedsimd-lstm.wasm.js": "861a536cf9ef8e63cb644d57bab39c388f37f7d6b6f60024b741c5f6b39a59b3",
+    "public/ocr/tesseract-core-simd-lstm.wasm.js": "c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38",
+    "public/ocr/tesseract.esm.min.js": "64871d76c75609fd5413b88a8171e2ef40deedd77d5875ba23df104b2d05eb29",
+    "public/ocr/worker.min.js": "576b7df7e3393e137e51849357c9adb53fe7ac1bb69bfa06cf3d61520f182c6d",
+}
+LARGE_OCR_RUNTIME = {
+    "public/ocr/tesseract-core-lstm.wasm.js",
+    "public/ocr/tesseract-core-relaxedsimd-lstm.wasm.js",
+    "public/ocr/tesseract-core-simd-lstm.wasm.js",
+}
 PATH_PART = re.compile(r"[A-Za-z0-9._-]+")
 BLOCKED_PART = re.compile(
     r"(?:\.(?:git|env(?:\..*)?)|node_modules|__pycache__|logs?|debug|releases|tmp|backups?|exports?)",
@@ -75,6 +90,68 @@ SCOPED_LINKS = {
     "public/vaccines.js": {"https://infosihat.moh.gov.my/images/media_sihat/garis_panduan/pdf/Jadual_imunisasi.pdf"},
     "public/fonts/OFL.txt": {"https://github.com/undercasetype/Fraunces", "http://scripts.sil.org/OFL"},
     "public/THIRD-PARTY-LICENSES.txt": {"https://iconmcp.com/"},
+    "public/ocr/tesseract.esm.min.js": {"https://cdn.jsdelivr.net/npm/tesseract.js@v"},
+    "public/ocr/worker.min.js": {
+        "https://cdn.jsdelivr.net/npm/@tesseract.js-data/",
+        "https://cdn.jsdelivr.net/npm/tesseract.js-core@v",
+    },
+    "public/ocr/TESSERACT-BROWSER-NOTICES.txt": {
+        "https://github.com/facebook/regenerator/blob/main/LICENSE",
+    },
+    "public/ocr/TESSERACT-JS-LICENSE.md": {
+        "http://www.apache.org/licenses/", "http://www.apache.org/licenses/LICENSE-2.0",
+    },
+    "public/ocr/TESSERACT-WORKER-NOTICES.txt": {
+        "https://feross.org", "https://feross.org/opensource",
+        "https://github.com/facebook/regenerator/blob/main/LICENSE",
+        "https://github.com/imaya/zlib.js",
+    },
+    "public/ocr/TESSERACT-CORE-LICENSE.txt": {
+        "http://www.apache.org/licenses/", "http://www.apache.org/licenses/LICENSE-2.0",
+    },
+    "public/ocr/THIRD-PARTY-NOTICES.txt": {
+        "https://github.com/naptha/tesseract.js/tree/v7.0.0",
+        "https://github.com/naptha/tesseract.js-core/tree/v7.0.0",
+        "https://github.com/naptha/tessdata",
+        "https://raw.githubusercontent.com/naptha/tessdata/806cd9adc8c6e8abc11c782db1818c990576bebc/LICENSE",
+        "http://www.apache.org/licenses/", "http://www.apache.org/licenses/LICENSE-2.0",
+        "https://raw.githubusercontent.com/Balearica/tesseract/2a9c1c49c360462733c386d2a44fcd22c4e21411/LICENSE",
+        "https://raw.githubusercontent.com/DanBloomberg/leptonica/4af068b56a9674da915debea4ed7e1b9885b17e8/leptonica-license.txt",
+        "https://raw.githubusercontent.com/mirrorer/giflib/fa37672085ce4b3d62c51627ab3c8cf2dda8009a/COPYING",
+        "https://raw.githubusercontent.com/LuaDist/libjpeg/6c0fcb8ddee365e7abc4d332662b06900612e923/README",
+        "http://www.ijg.org/files/wallace.ps.gz", "http://www.ecma-international.org/publications/techreports/E-TR-098.htm",
+        "http://www.ijg.org/files/jfif.ps.gz", "http://www.ijg.org/files/jfif.txt.gz",
+        "http://www.ijg.org/files/", "http://www.ijg.org/files/jpegsrc.v9a.tar.gz",
+        "http://www.ijg.org/files/jpegsr9a.zip", "http://www.faqs.org/faqs/jpeg-faq/",
+        "https://raw.githubusercontent.com/glennrp/libpng/a37d4836519517bdce6cb9d956092321eca3e73b/LICENSE",
+        "https://gitlab.com/libtiff/libtiff/-/raw/b51bb157123264e26d34c09cc673d213aea61fc7/COPYRIGHT",
+        "https://raw.githubusercontent.com/webmproject/libwebp/20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c/COPYING",
+        "https://raw.githubusercontent.com/webmproject/libwebp/20ef03ee351d4ff03fc5ff3ec4804a879d1b9d5c/PATENTS",
+        "https://raw.githubusercontent.com/JuliaMath/openlibm/ae2d91698508701c83cab83714d42a1146dccf85/LICENSE.md",
+        "https://github.com/JuliaMath/openlibm/graphs/contributors",
+        "https://raw.githubusercontent.com/madler/zlib/21767c654d31d2dccdde4330529775c6c5fd5389/README",
+        "http://tools.ietf.org/html/rfc1950", "http://zlib.net/", "http://zlib.net/zlib_faq.html",
+        "http://marknelson.us/1997/01/01/zlib-engine/",
+        "http://java.sun.com/developer/technicalArticles/Programming/compression/",
+        "http://search.cpan.org/~pmqs/IO-Compress-Zlib/", "http://docs.python.org/library/zlib.html",
+        "http://wiki.tcl.tk/4610", "http://palmzlib.sourceforge.net/",
+        "https://raw.githubusercontent.com/feross/buffer/v6.0.3/LICENSE",
+        "https://raw.githubusercontent.com/feross/ieee754/v1.2.1/LICENSE",
+        "https://raw.githubusercontent.com/imaya/zlib.js/0.3.1/LICENSE",
+        "https://github.com/imaya/zlib.js",
+        "https://raw.githubusercontent.com/facebook/regenerator/cb755fd82c648cbc5307a5a2d61cdd598e698fc4/LICENSE",
+        "ftp://ftp.sgi.com/graphics/tiff/TIFF6.ps.gz",
+        "ftp://rtfm.mit.edu/pub/usenet/news.answers/jpeg-faq/",
+    },
+}
+LEGAL_CONTACT_EMAILS = {
+    "mail-server@rtfm.mit.edu", "jpeg-info@jpegclub.org", "steve@moshier.net",
+    "aj@suse.de", "zlib@gzip.org", "info@winimage.com", "markn@ieee.org",
+    "pmqs@cpan.org", "amk@amk.ca", "jloup@gzip.org", "madler@alumni.caltech.edu",
+}
+SCOPED_EMAILS = {
+    "public/ocr/THIRD-PARTY-NOTICES.txt": LEGAL_CONTACT_EMAILS,
+    SELF: LEGAL_CONTACT_EMAILS,
 }
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SAFE_PNG_CHUNKS = {b"IHDR", b"PLTE", b"IDAT", b"IEND", b"tRNS", b"pHYs", b"gAMA", b"cHRM", b"sRGB", b"sBIT", b"bKGD"}
@@ -135,7 +212,7 @@ def path_is_safe(path):
         for part in parts
     ):
         return False
-    return path in TEXT_NAMES or PurePosixPath(path).suffix in TEXT_SUFFIXES | BINARY_SUFFIXES
+    return path in TEXT_NAMES or path == OCR_MODEL or PurePosixPath(path).suffix in TEXT_SUFFIXES | BINARY_SUFFIXES
 
 
 def read_manifest(oid):
@@ -160,11 +237,11 @@ def read_blobs(files):
         if len(fields) != 3 or fields[0] != files[path] or fields[1] != "blob":
             raise ValueError("A selected file does not point to a Git blob.")
         size = int(fields[2])
-        limit = 4_000_000 if PurePosixPath(path).suffix in BINARY_SUFFIXES else 1_000_000
+        limit = 4_000_000 if PurePosixPath(path).suffix in BINARY_SUFFIXES or path == OCR_MODEL or path in LARGE_OCR_RUNTIME else 1_000_000
         if not 0 <= size <= limit:
             raise ValueError(f"{path}: file exceeds the publication size limit.")
         total += size
-    if total > 16_000_000:
+    if total > 20_000_000:
         raise ValueError("The selected snapshot exceeds the publication size limit.")
     data = git("cat-file", "--batch", input_data=request)
     offset = 0
@@ -249,6 +326,12 @@ def url_is_allowed(path, raw):
 
 def check_file(path, data):
     suffix = PurePosixPath(path).suffix
+    if path in OCR_RUNTIME_SHA256:
+        if hashlib.sha256(data).hexdigest() != OCR_RUNTIME_SHA256[path]:
+            return ["unreviewed OCR runtime bytes"]
+        return []
+    if path == OCR_MODEL:
+        return [] if data.startswith(b"\x1f\x8b") else ["unexpected OCR language-model bytes"]
     if suffix == ".png":
         return [] if clean_png(data) else ["unexpected PNG bytes or unreviewed metadata"]
     if suffix == ".woff2":
@@ -260,7 +343,10 @@ def check_file(path, data):
     if any(ord(char) < 32 and char not in "\t\r\n" for char in content):
         return ["unexpected encoded or control data"]
     findings = [label for label, pattern in SENSITIVE if pattern.search(content)]
-    if any(not example_host(match.group(1).lower()) for match in EMAIL.finditer(content)):
+    if any(
+        not example_host(match.group(1).lower()) and match.group(0).lower() not in SCOPED_EMAILS.get(path, set())
+        for match in EMAIL.finditer(content)
+    ):
         findings.append("non-example email address")
     if any(not url_is_allowed(path, match.group()) for match in URL.finditer(content)):
         findings.append("unapproved network destination")

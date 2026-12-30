@@ -1,5 +1,13 @@
 # Portfolio verification
 
+## Selected PWA v1.37.9 workflows · PR candidate
+
+- `npm test` passed 97 tests. The new parity coverage includes fictional Baby profile and pumping-side seed data, breastfeeding timer persistence, grocery cash versus card treatment and Undo, savings balance history, and editable statement parsing.
+- JavaScript syntax checks passed for the updated app, demo adapter and feature modules. Python bytecode compilation passed for the publication checker, and `git diff --check` found no whitespace errors.
+- The candidate uses a browser-local adapter and synthetic Maya, Adam and Mika records. Statement OCR assets are self-hosted and run in the browser. Notification controls state that push alerts are paused in the demo.
+- The publication checker pins SHA-256 hashes for the six bundled OCR runtime and language-model assets. This avoids slow, misleading secret scans over minified vendor code while rejecting any changed asset until it is reviewed and re-pinned.
+- A fresh-origin localhost smoke check showed the seeded Mika profile, breastfeeding side durations, the both-sides pump record, and Today totals (1 feed, 1 diaper, 75 ml pumped). Browser-driven timer interaction was not confirmed during this pass; its switch, pause and restore logic is covered by tests. Physical iPhone/Safari checks remain pending.
+
 ## Home, Restock, and Planner · v1.32.5 local candidate
 
 - Chromium Light at 390 CSS pixels and WebKit Dark at 320 CSS pixels verified the centered Home tab, More menu, direct active-trip shortcut, single-item category review and bulk categories. Both runs exercised short, medium and full row drags, confirmation, completion, and Undo.

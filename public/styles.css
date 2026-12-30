@@ -1666,3 +1666,93 @@ html,body{background:var(--page-background,#fff5f8)}
 
 #ols-preview .restock-past-actions {display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 #ols-preview .restock-copy-list .cleanup-selection:has(input:disabled) {color:var(--o-muted)}
+
+/* v1.37.9 portfolio parity: Baby, grocery totals, assets and local statement review. */
+#ols-preview .baby-tabs{overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none}
+#ols-preview .baby-tabs::-webkit-scrollbar{display:none}
+#ols-preview .baby-totals{padding:16px}
+#ols-preview .baby-totals-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#ols-preview .baby-totals-header h2{margin:0}
+#ols-preview .baby-total-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0 0;padding:0}
+#ols-preview .baby-total-grid>div{display:grid;gap:3px;justify-items:center;min-width:0;padding:0 5px;border-inline-end:1px solid var(--o-line)}
+#ols-preview .baby-total-grid>div:last-child{border:0}
+#ols-preview .baby-total-grid dt{color:var(--o-muted);font-size:12px}
+#ols-preview .baby-total-grid dd{margin:0;color:var(--o-ink);font:600 21px/1.2 'Fraunces',Georgia,serif}
+#ols-preview .baby-totals-milk{display:flex;justify-content:space-between;gap:8px;margin-top:13px;padding-top:11px;border-top:1px solid var(--o-line);color:var(--o-muted);font-size:12px}
+#ols-preview .baby-totals-milk b{color:var(--o-ink)}
+#ols-preview .baby-activity-title{margin-top:18px}
+#ols-preview .baby-activity{padding:0 12px}
+#ols-preview .baby-activity .baby-row{min-height:60px;padding:9px 0;border-bottom:1px solid var(--o-line)}
+#ols-preview .baby-activity .baby-row:last-child{border-bottom:0}
+#ols-preview .baby-nursing{display:grid;gap:12px}
+#ols-preview .baby-nursing-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#ols-preview .baby-timer-side{min-height:88px;display:grid;align-content:center;gap:5px;background:var(--o-soft);color:var(--o-ink)}
+#ols-preview .baby-timer-side[aria-pressed=true]{background:var(--o-blue);color:white}
+#ols-preview .baby-timer-side output{font:600 26px/1.2 'Fraunces',Georgia,serif;font-variant-numeric:tabular-nums}
+#ols-preview .baby-timer-status{min-height:22px;margin:0;text-align:center}
+#ols-preview .baby-nursing-pair [data-action=baby-timer-reset]{min-height:44px}
+
+#ols-preview .grocery-chart{padding:0 14px 12px}
+#ols-preview .grocery-chart>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:60px;padding:8px 0;list-style:none}
+#ols-preview .grocery-chart>summary::-webkit-details-marker{display:none}
+#ols-preview .grocery-chart>summary>span{display:flex;align-items:center;gap:8px;min-width:0}
+#ols-preview .grocery-chart-summary>span:last-child{display:grid;gap:2px;min-width:0}
+#ols-preview .grocery-chart-summary b,#ols-preview .grocery-chart-summary small{display:block;overflow-wrap:anywhere}
+#ols-preview .grocery-chart-summary small{color:var(--o-muted);font-size:12px}
+#ols-preview .grocery-chart>summary>span:last-child strong{font-size:14px;white-space:nowrap}
+#ols-preview .grocery-chart>summary .icon{width:17px;height:17px;color:var(--o-muted)}
+#ols-preview .grocery-chart[open]>summary>span:last-child>.icon{transform:rotate(180deg)}
+#ols-preview .grocery-chart-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:8px 0 14px}
+#ols-preview .grocery-chart-bars button{display:grid;justify-items:center;align-content:end;gap:5px;min-width:0;min-height:94px;padding:6px 2px;border-radius:12px;background:transparent;color:var(--o-muted);font-size:11px}
+#ols-preview .grocery-chart-bars button[aria-pressed=true]{background:var(--o-soft);color:var(--o-ink);font-weight:700}
+#ols-preview .grocery-chart-track{display:flex;flex-direction:column-reverse;width:23px;height:64px;overflow:hidden;border-radius:7px;background:var(--o-line)}
+#ols-preview .grocery-chart-track>span{display:block;width:100%;height:var(--grocery-height);min-height:0}
+#ols-preview .grocery-bar-cash{background:var(--o-teal)}
+#ols-preview .grocery-bar-credit{background:var(--o-blue)}
+#ols-preview .grocery-chart-total{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:9px;border-top:1px solid var(--o-line)}
+#ols-preview .grocery-chart-total h3{margin:0;font-size:14px}
+#ols-preview .grocery-chart-total strong{font:600 20px/1.2 'Fraunces',Georgia,serif;font-variant-numeric:tabular-nums}
+#ols-preview .grocery-legend{display:grid;gap:5px;margin:8px 0;padding:0}
+#ols-preview .grocery-legend>div{display:flex;justify-content:space-between;gap:8px;color:var(--o-muted);font-size:12px}
+#ols-preview .grocery-legend dt{display:flex;align-items:center;gap:6px}
+#ols-preview .grocery-legend dd{margin:0;color:var(--o-ink);font-variant-numeric:tabular-nums}
+#ols-preview .grocery-legend i{width:9px;height:9px;border-radius:3px}
+#ols-preview .grocery-month-trips{border-top:1px solid var(--o-line)}
+#ols-preview .grocery-month-trips button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:58px;padding:9px 0;border-bottom:1px solid var(--o-line);background:none;color:var(--o-ink);text-align:left}
+#ols-preview .grocery-month-trips button:last-child{border-bottom:0}
+#ols-preview .grocery-month-trips button>span{display:grid;min-width:0;gap:3px}
+#ols-preview .grocery-month-trips small{color:var(--o-muted);font-size:12px}
+#ols-preview .grocery-month-trips strong{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:13px}
+#ols-preview .grocery-month-trips .icon{width:16px;height:16px}
+#ols-preview .grocery-trip-total{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;margin-top:8px;padding:11px 12px;border:1px solid var(--o-line);border-radius:14px;background:var(--o-soft)}
+#ols-preview .grocery-trip-total>span{color:var(--o-muted);font-size:12px}
+#ols-preview .grocery-trip-total>strong{font:600 18px/1.2 'Fraunces',Georgia,serif}
+#ols-preview .grocery-trip-total>small{color:var(--o-muted);font-size:11px}
+#ols-preview .grocery-trip-total>.ols-text-btn{grid-column:1/-1;justify-self:start;min-height:36px;padding:3px 0}
+#ols-preview .grocery-sheet-trip{margin:0 0 14px;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+
+#ols-preview .savings-assets-total{background:linear-gradient(145deg,var(--o-soft),var(--o-card) 65%)}
+#ols-preview .savings-assets-total h2{margin:0}
+#ols-preview .savings-assets-total .expense-total{margin:7px 0;color:var(--o-ink);font:600 30px/1.2 'Fraunces',Georgia,serif}
+#ols-preview .savings-assets-total>.ols-primary{margin-top:12px}
+#ols-preview .savings-asset{padding:14px}
+#ols-preview .savings-asset-top{display:flex;align-items:center;justify-content:space-between;gap:9px}
+#ols-preview .savings-asset-label{display:flex;align-items:center;gap:9px;min-width:0}
+#ols-preview .savings-asset-label>div{min-width:0}
+#ols-preview .savings-asset-label h3{margin:0;overflow-wrap:anywhere}
+#ols-preview .savings-asset-top>strong{font:600 18px/1.2 'Fraunces',Georgia,serif;white-space:nowrap}
+#ols-preview .savings-asset-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;color:var(--o-muted);font-size:12px}
+#ols-preview .savings-asset-actions .ols-text-btn{min-height:40px}
+#ols-preview .savings-asset-history{margin-top:6px;border-top:1px solid var(--o-line)}
+#ols-preview .savings-asset-history summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:7px 0;color:var(--o-muted);font-size:12px;font-weight:700;list-style:none}
+#ols-preview .savings-asset-history summary::-webkit-details-marker{display:none}
+#ols-preview .savings-asset-history summary>span{display:flex;align-items:center;gap:5px}
+#ols-preview .savings-asset-history ul{display:grid;gap:7px;margin:0;padding:0 0 4px;list-style:none}
+#ols-preview .savings-asset-history li{display:flex;justify-content:space-between;gap:8px;color:var(--o-muted);font-size:12px}
+#ols-preview .savings-asset-history li strong{color:var(--o-ink);font-variant-numeric:tabular-nums}
+#ols-preview .expense-scan-action{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;margin:10px 0;padding:10px 13px;color:var(--o-ink);text-align:left}
+#ols-preview .expense-scan-action>span:nth-child(2){flex:1;font-weight:700}
+#ols-preview .expense-scan-action>.icon{color:var(--o-blue)}
+#ols-preview .demo-notifications{border-color:var(--o-line);background:var(--o-soft)}
+#ols-preview .demo-status-pill{display:inline-flex;align-items:center;min-height:28px;padding:4px 10px;border:1px solid var(--o-line);border-radius:999px;color:var(--o-muted);font-size:12px;font-weight:700}
+@media(max-width:360px){#ols-preview .baby-totals-milk{flex-direction:column}#ols-preview .savings-asset-top{align-items:flex-start;flex-direction:column}#ols-preview .grocery-chart-bars{gap:2px}}
