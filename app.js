@@ -6,7 +6,7 @@ import {DOCUMENT_CATEGORIES,DOCUMENT_WARNING,validateDocument,documentMatch,sort
 import {MILESTONE_GROUPS,MILESTONE_IDEAS,MILESTONE_SOURCES,LEAP_SOURCE,leapGuide,milestoneGroup,milestoneMonths,milestoneWhen,milestoneMatch,sortedMilestones} from './milestones.js';
 import {VACCINE_SOURCE,vaccineTemplate,validateVaccine,vaccineGroup,vaccineTitle,sortedVaccines,vaccineMatch,vaccinesInRange,nextSharedAppointment} from './vaccines.js';
 import {GROWTH_METRICS,growthMetric,growthNumber,validateGrowth,sortedGrowth,latestGrowth,growthMatch,growthGroups,growthChartData} from './growth.js';
-import {FEED_TYPES,DIAPER_TYPES,BABY_KINDS,canMeasureFeed,malaysiaInput,parseBabyTime,validateBaby,babyAge,durationText,sinceText,validateBabyLog,activeBabySleep,sortedBabyLogs,babyLogTitle,babyLogMatch,lastBabyEntry,babyLogGroups} from './baby.js';
+import {FEED_TYPES,DIAPER_TYPES,BABY_KINDS,PUMP_SIDES,babySideText,babyTodayTotals,canMeasureFeed,malaysiaInput,parseBabyTime,validateBaby,babyAge,durationText,sinceText,validateBabyLog,activeBabySleep,sortedBabyLogs,babyLogTitle,babyLogMatch,lastBabyEntry,babyLogGroups} from './baby.js';
 import {esc, dayKey, daysTogether, millis, weekStart, taskGroup, friendlyError, validateTask, safeError, validDate, settingsPatch} from './core.js';
 import {EVENT_TYPES, EVENT_ICONS, DEFAULT_EVENT_MINUTES, babyAppointmentGroups, babyAppointmentMatch, validateEvent, addDays, monthInfo, shiftMonth, shiftCalendarWeek, eventPlaceLink, eventsInRange, eventDuration, shiftEventEnd, eventEndDate, eventLastDate, nextOccurrence, selectedOccurrence, nextAppointment, googleCalendarLink} from './calendar.js';
 import {validMonth, validateBill, billForMonth, billsForMonth, billTotals, searchBills} from './bills.js';
@@ -14,12 +14,16 @@ import {EXPENSE_CATEGORIES, validateExpense, validateIncome, sortedExpenses, mon
 import {cashFlowForPeriod,currentFinanceMonth,financePeriod,matchingBillExpense,paidBillsForPeriod,unpaidBillsForCycle} from './finance.js';
 import {WISH_CATEGORIES, validateWish, wishLinkInfo, sortedWishes} from './wishlist.js';
 import {validateSavingsGoal,validateSavingsEntry,savingsTotal,sortedSavingsGoals,savingsEntriesFor} from './savings.js';
+import {ASSET_TYPES,assetBalanceHistory,savingsAssetTotal} from './savings-assets.js';
+import {groceryMethods,groceryHistory,groceryFields,groceryMatches,groceryExpenseEffect} from './groceries.js';
+import {statementImportContent,mountStatementImport} from './statement-import.js';
+import {createBabyTimer,babyTimerClock} from './baby-timer.js';
 import {validateNote,validateNoteItem,noteItemsFor,checklistSummary,noteActivity,sortedNotes} from './notes.js';
 import {findNoteLinks} from './note-links.js';
 import {validateRecipe,recipeMatch,sortedRecipes} from './recipes.js';
 import {validateMemoryDetails,validateMemory,validateAlbum,checkMemoryAlbum,memoryMatch,sortedMemories,sortedAlbums,memoryGroups,babyAlbumCards} from './memories.js';
 import {icon} from './icons.js';
-import {filterTasks,filterNotes,noteMatch,chooseJournalPins,journalToday} from './planner.js';
+import {filterTasks,filterNotes,noteMatch,journalToday} from './planner.js';
 import {createUpdater} from './updates.js';
 import {createNavigation,featureTrail,formFingerprint,captureFocusReturn,restoreFocusReturn} from './navigation.js';
 import {mountViewport} from './viewport.js';
@@ -31,32 +35,35 @@ import {photoReference,samePhoto} from './media-model.js';
 import {backupParts,buildBackupPart,requiredPhotos} from './backup.js';
 import {RESTOCK_CATEGORIES, RESTOCK_SUGGESTIONS, validateRestock, shopLinkInfo, sortedRestock, restockMatches, restockMatch, restockGroups,restockLocation,restockItemsFor,validateRestockTrip,restockTripMatch,activeRestockTrips,preferredRestockTrip} from './restock.js';
 
+import {restockQuickItems,restockNameKey} from './restock-batch.js';
 import {shopeeLink,canLinkPurchaseExpense,similarPurchaseExpenses,keepGeneratedPurchaseExpense} from './shopee-purchase.js';
 
-const APP_VERSION='1.32.4';
+const APP_VERSION='1.37.9';
 const root=document.getElementById('ols-preview'), main=document.getElementById('ols-main'), nav=document.getElementById('ols-nav');
+const plannerSwitch=document.getElementById('planner-switch');
 const fab=document.getElementById('ols-fab'), overlay=document.getElementById('ols-overlay'), connection=document.getElementById('connection');
 const pages=['Home','Finance','Planner','Tasks','Restock','Calendar','More','Settings','Chat','Baby','Bills','Expenses','Income','Wishlist','Savings','Notes','Recipes','Memories'];
 const featureList=[['Baby','sprout','Little moments, big memories'],['Bills','receipt','Keep the month feeling lighter'],['Expenses','wallet','A little clarity on spending'],['Wishlist','heart','Things to look forward to'],['Savings','savings','Our plans, one little step at a time'],['Notes','note','The things we don’t want to forget'],['Recipes','recipe','Our favourites at the table'],['Memories','images','Keep the good bits close']];
 let chatView=null,actionTrigger=null,pendingSheetFocus=null;
 let backend, user=null, phase='loading', authError='', page='Home', theme='auto', filter='all', query='', subscriptions=[], generation=0;
-let data={space:{},profiles:[],tasks:[],restock:[],restockTrips:[],restockShortcuts:[],events:[],bills:[],billRecords:[],expenses:[],income:[],wishes:[],savingsGoals:[],savingsEntries:[],notes:[],noteItems:[],recipes:[],memories:[],albums:[],baby:{},babyLogs:[],babyGrowth:[],babyVaccines:[],babyMilestones:[],babyDocuments:[]}, loaded=new Set(), fromCache=true, busy=false, sheetBusy=false, toastTimer, previousFocus, stopAuth;
-const sharedKeys=['space','profiles','tasks','restock','restockTrips','restockShortcuts','events','bills','billRecords','expenses','income','wishes','savingsGoals','savingsEntries','notes','noteItems','recipes','memories','albums','baby','babyLogs','babyGrowth','babyVaccines','babyMilestones','babyDocuments'];
+let data={space:{},profiles:[],tasks:[],restock:[],restockTrips:[],restockShortcuts:[],events:[],bills:[],billRecords:[],expenses:[],income:[],wishes:[],savingsAssets:[],savingsGoals:[],savingsEntries:[],notes:[],noteItems:[],recipes:[],memories:[],albums:[],baby:{},babyLogs:[],babyGrowth:[],babyVaccines:[],babyMilestones:[],babyDocuments:[]}, loaded=new Set(), fromCache=true, busy=false, sheetBusy=false, toastTimer, previousFocus, stopAuth;
+const sharedKeys=['space','profiles','tasks','restock','restockTrips','restockShortcuts','events','bills','billRecords','expenses','income','wishes','savingsAssets','savingsGoals','savingsEntries','notes','noteItems','recipes','memories','albums','baby','babyLogs','babyGrowth','babyVaccines','babyMilestones','babyDocuments'];
 let sourceFresh=new Map();
 let calendarDate=dayKey(),calendarMonth=dayKey().slice(0,7)+'-01',calendarExpanded=false,billMonth=dayKey().slice(0,7);
 let savingsGoalId=null,noteId=null,recipeId=null;
 let babyQuery='',babyFilter='all',babyTab='daily',growthQuery='',growthMetricKey='weightKg',vaccineQuery='',milestoneQuery='',babyAlbumQuery='',documentQuery='',appointmentQuery='';
 let memoryId=null,memoryAlbum='all',memoryQuery='',memoriesListContext={scroll:0,anchor:null,offset:0};
 let recipeQuery='',recipesListContext={scroll:0,anchor:null,offset:0};
-let restockTab='needed',restockQuery='',restockScreen='overview',restockTripId=null,restockShortcutsExpanded=false;
+let restockTab='needed',restockQuery='',restockScreen='overview',restockTripsTab='active',restockTripId=null,restockShortcutsExpanded=false;
+const restockDrafts=new Map();
 let taskView='focus',taskQuery='',taskSearchOpen=false,priorityOnly=false,taskRepeat='any',taskIncludeDone=true,noteQuery='',noteType='all';
 let notesListContext={scroll:0,anchor:null,offset:0},homeSearchOpen=false;
 
-let financeMode='cycle',financeMonth=null,financeDetailMonth=null,financePaidOpen=false,incomeMonth=dayKey().slice(0,7),expenseMonth=incomeMonth,wishFilter='All';
+let financeMode='cycle',financeMonth=null,financeDetailMonth=null,financePaidOpen=false,incomeMonth=dayKey().slice(0,7),expenseMonth=incomeMonth,wishFilter='All',groceryMonth=null;
 let installPrompt=null, closingGroups=new Map(), toastAction=null, pendingCompletion=null;
 let sheetSerial=0, activeSheetId=0, authCheck=0, authRefreshing=false, appUpdater=null;
 let navigation=null,sheetBaseline=null,discardPrompt=null,restoringView=false;
-let sheetCleanup=null,sheetGesture=null;
+let sheetCleanup=null,sheetGesture=null,nursingTimer=null,nursingAccount=null;
 const media=createMediaClient(force=>backend.mediaSession(force),(...args)=>backend.photoTransport(...args));
 let resetState={};
 const resetView=createResetView({sheet,overlay,closeSheet,media,getState:()=>resetState,ready:()=>phase==='ready'&&!authRefreshing&&!fromCache&&navigator.onLine,session:()=>generation,backup:exportPhotos,onComplete:()=>{media.clearImages();render();}});
@@ -71,14 +78,14 @@ function photoMarkup(value,alt='',className='recipe-photo'){let p;try{p=photoRef
 function captureView(){
  captureNotesContext();captureRecipesContext();captureMemoriesContext();
  main.querySelectorAll('details[data-group]').forEach(el=>closingGroups.set(el.dataset.group,el.open));
- return {chat:chatView?.capture(),page,query,homeSearchOpen,filter,restockTab,restockQuery,restockScreen,restockTripId,restockShortcutsExpanded,taskView,taskQuery,taskSearchOpen,priorityOnly,taskRepeat,taskIncludeDone,noteQuery,noteType,recipeQuery,memoryId,memoryAlbum,memoryQuery,babyQuery,babyFilter,babyTab,growthQuery,growthMetricKey,vaccineQuery,milestoneQuery,babyAlbumQuery,documentQuery,appointmentQuery,
+ return {chat:chatView?.capture(),page,query,homeSearchOpen,filter,restockTab,restockQuery,restockScreen,restockTripsTab,restockTripId,restockShortcutsExpanded,taskView,taskQuery,taskSearchOpen,priorityOnly,taskRepeat,taskIncludeDone,noteQuery,noteType,recipeQuery,memoryId,memoryAlbum,memoryQuery,babyQuery,babyFilter,babyTab,growthQuery,growthMetricKey,vaccineQuery,milestoneQuery,babyAlbumQuery,documentQuery,appointmentQuery,
   noteId,recipeId,savingsGoalId,calendarDate,calendarMonth,calendarExpanded,billMonth,expenseMonth,financeMode,financeMonth,financeDetailMonth,financePaidOpen,incomeMonth,wishFilter,
   notesListContext:{...notesListContext},recipesListContext:{...recipesListContext},memoriesListContext:{...memoriesListContext},
   groups:[...closingGroups],scroll:main.scrollTop};
 }
 function restoreView(view){
  const returnFocus=previousFocus||pendingSheetFocus;pendingSheetFocus=null;closeSheetLocal();
- ({page,query,homeSearchOpen,filter,restockTab,restockQuery,restockScreen,restockTripId,restockShortcutsExpanded,taskView,taskQuery,taskSearchOpen,priorityOnly,taskRepeat,taskIncludeDone,noteQuery,noteType,recipeQuery,memoryId,memoryAlbum,memoryQuery,babyQuery,babyFilter,babyTab,growthQuery,growthMetricKey,vaccineQuery,milestoneQuery,babyAlbumQuery,documentQuery,appointmentQuery,
+ ({page,query,homeSearchOpen,filter,restockTab,restockQuery,restockScreen,restockTripsTab,restockTripId,restockShortcutsExpanded,taskView,taskQuery,taskSearchOpen,priorityOnly,taskRepeat,taskIncludeDone,noteQuery,noteType,recipeQuery,memoryId,memoryAlbum,memoryQuery,babyQuery,babyFilter,babyTab,growthQuery,growthMetricKey,vaccineQuery,milestoneQuery,babyAlbumQuery,documentQuery,appointmentQuery,
   noteId,recipeId,savingsGoalId,calendarDate,calendarMonth,calendarExpanded,billMonth,expenseMonth,financeMode,financeMonth,financeDetailMonth,financePaidOpen,incomeMonth,wishFilter}=view);
  notesListContext={...view.notesListContext};recipesListContext={...view.recipesListContext};memoriesListContext={...view.memoriesListContext};closingGroups=new Map(view.groups);
  chatView?.restore(view.chat);
@@ -108,7 +115,7 @@ function ensureNavigation(){
  if(navigation||phase!=='ready')return navigation;
  navigation=createNavigation({history,events:window,session:crypto.randomUUID(),capture:captureView,restore:restoreView,hierarchy:featureTrail,
   guard:()=>sheetBusy?'saving':draftDirty()?'dirty':null,blocked:navigationBlocked,
-  unknown:()=>{financePaidOpen=false;taskSearchOpen=false;calendarExpanded=false;closeSheetLocal();restockTab='needed';restockQuery='';restockScreen='overview';restockTripId=null;restockShortcutsExpanded=false;homeSearchOpen=false;babyTab='daily';growthQuery='';growthMetricKey='weightKg';vaccineQuery='';milestoneQuery='';documentQuery='';appointmentQuery='';memoryId=null;memoryAlbum='all';memoryQuery='';noteId=recipeId=savingsGoalId=null;query=taskQuery=noteQuery=recipeQuery='';page=pages.find(p=>p.toLowerCase()===location.hash.slice(1).toLowerCase())||'Home';if(page==='Planner')page='Tasks';if(page==='Restock')({restockScreen,restockTripId}=restockLanding());restoringView=true;render();restoringView=false;main.scrollTop=0;},
+  unknown:()=>{financePaidOpen=false;taskSearchOpen=false;calendarExpanded=false;closeSheetLocal();restockTab='needed';restockQuery='';restockScreen='overview';restockTripsTab='active';restockTripId=null;restockShortcutsExpanded=false;homeSearchOpen=false;babyTab='daily';growthQuery='';growthMetricKey='weightKg';vaccineQuery='';milestoneQuery='';documentQuery='';appointmentQuery='';memoryId=null;memoryAlbum='all';memoryQuery='';noteId=recipeId=savingsGoalId=null;query=taskQuery=noteQuery=recipeQuery='';page=pages.find(p=>p.toLowerCase()===location.hash.slice(1).toLowerCase())||'Home';if(page==='Planner')page='Tasks';restoringView=true;render();restoringView=false;main.scrollTop=0;},
    changed:()=>{refreshBackLabels();appUpdater?.refresh();}});return navigation;
 }
 function backLabel(){const previous=navigation?.previous();if(previous?.page==='Restock')return previous.restockScreen==='trip'?(data.restockTrips.find(t=>t.id===previous.restockTripId)?.title||'Trip'):previous.restockScreen==='kitchen'?'Kitchen & Dry':previous.restockScreen==='existing'?'Existing items':previous.restockScreen==='shopee'?'Shopee':previous.restockScreen==='shortcuts'?'Our shortcuts':'Restock';if(previous?.page==='Baby')return previous.babyTab==='appointments'?'Appointments':previous.babyTab==='documents'?'Documents':previous.babyTab==='albums'?'Baby Albums':previous.babyTab==='milestones'?'Milestones':previous.babyTab==='vaccines'?'Vaccines':previous.babyTab==='growth'?'Growth':'Daily Log';if(previous?.page==='Tasks')return 'Planner';return previous?.page==='Home'&&(previous.homeSearchOpen||previous.query)?'Search':previous?.page||backPage();}
@@ -128,7 +135,7 @@ function visitPage(next,detail={}){
   const origin=page;closeSheetLocal();savingsGoalId=detail.savingsGoalId||null;noteId=detail.noteId||null;recipeId=detail.recipeId||null;memoryId=detail.memoryId||null;if(detail.memoryAlbum!==undefined){memoryAlbum=detail.memoryAlbum;memoryQuery='';babyQuery='';babyFilter='all';memoriesListContext={scroll:0,anchor:null,offset:0};}page=next;query='';
   financePaidOpen=false;
   if(next==='Home')homeSearchOpen=false;
-  if(next==='Restock'&&origin!=='Restock'){restockTab='needed';restockQuery='';restockScreen='overview';restockTripId=null;restockShortcutsExpanded=false;}
+  if(next==='Restock'&&origin!=='Restock'){restockTab='needed';restockQuery='';restockScreen='overview';restockTripsTab='active';restockTripId=null;restockShortcutsExpanded=false;}
   if(detail.restockScreen!==undefined){
    restockScreen=detail.restockScreen;restockTripId=detail.restockTripId;restockTab=detail.restockTab||'needed';restockQuery='';restockShortcutsExpanded=false;
    if(restockScreen==='trip')rememberRestockTrip(restockCurrentTrip());
@@ -172,7 +179,7 @@ function dismissToast(){
 }
 function toast(text,undo=null){
  dismissToast();const el=document.getElementById('ols-toast');const message=document.createElement('span');message.textContent=text;el.append(message);
- if(undo){toastAction=undo;el.classList.add('has-action');const button=document.createElement('button');button.type='button';button.className='toast-undo';button.dataset.action=undo.kind==='cleanup'?'undo-cleanup':undo.kind==='document'?'undo-document':undo.kind==='milestone'?'undo-milestone':undo.kind==='vaccine'?'undo-vaccine':undo.kind==='growth'?'undo-growth':undo.kind==='baby'?'undo-baby':undo.kind==='memory'?'undo-memory':undo.kind==='recipe'?'undo-recipe':undo.kind==='note'?'undo-note':undo.kind==='savings'?'undo-savings':undo.kind==='wish'?'undo-wish':undo.kind==='income'?'undo-income':undo.kind==='expense'?'undo-expense':undo.kind==='bill'?'undo-bill':undo.kind==='restock'?'undo-restock':'undo-completion';button.textContent='Undo';el.append(button);}
+ if(undo){toastAction=undo;el.classList.add('has-action');const button=document.createElement('button');button.type='button';button.className='toast-undo';button.dataset.action=undo.kind==='grocery-payment'?'undo-grocery-payment':undo.kind==='task-removed'?'undo-task-removal':undo.kind==='cleanup'?'undo-cleanup':undo.kind==='document'?'undo-document':undo.kind==='milestone'?'undo-milestone':undo.kind==='vaccine'?'undo-vaccine':undo.kind==='growth'?'undo-growth':undo.kind==='baby'?'undo-baby':undo.kind==='memory'?'undo-memory':undo.kind==='recipe'?'undo-recipe':undo.kind==='note'?'undo-note':undo.kind==='savings'?'undo-savings':undo.kind==='wish'?'undo-wish':undo.kind==='income'?'undo-income':undo.kind==='expense'?'undo-expense':undo.kind==='bill'?'undo-bill':undo.kind==='restock'?'undo-restock':'undo-completion';button.textContent='Undo';el.append(button);}
  el.hidden=false;
  // Keep a focused Undo button available to keyboard users until they move away.
  toastTimer=setTimeout(()=>{if(el.contains(document.activeElement)){el.addEventListener('focusout',()=>{if(toastAction===undo)dismissToast();},{once:true});}else dismissToast();},undo?12000:4000);
@@ -201,16 +208,41 @@ function showLogin(){
   <button class="ols-primary" data-action="login" ${offline||!backend||checking||busy?'disabled':''}>${icon(checking?'lock':'home')}${label}</button>
   ${!offline&&!backend?'<button class="ols-secondary" data-action="reload">Try again</button>':''}<p class="quiet">Changes stay in this browser for the demo.</p></div><p class="login-note">Use Safari on iPhone or Chrome on Android.</p></div>`;
 }
+function swipeListRow(content, title, action, {restock=false,checked=false}={}){
+ const cue=restock?(checked?'Needed':'Bought'):(checked?'Reopen':'Done');
+ return `<div class="swipe-row" data-swipe-row ${restock?'data-page-swipe="restock-rows"':''}>
+  <div class="swipe-row-toggle" aria-hidden="true">${icon(checked?'undo':'check')}<span>${cue}</span></div>
+  <button class="swipe-row-remove" type="button" data-row-remove ${action} aria-label="Remove ${esc(title)}" inert>${icon('trash')}<span class="swipe-remove-label">Remove</span><span class="swipe-review-label">Release to review</span></button>
+  <div class="swipe-row-content">${content}</div>
+ </div>`;
+}
+function setRowReveal(row, open){
+ if(open)main.querySelectorAll('[data-swipe-open="true"]').forEach(other=>{if(other!==row)setRowReveal(other,false);});
+ row.dataset.swipeOpen=String(open);
+ row.querySelector('[data-row-remove]').inert=!open;
+}
+function reviewRowRemoval(row){
+ const {taskRemove,restockRemove,kind}=row.querySelector('[data-row-remove]').dataset;
+ setRowReveal(row,false);
+ const previousTrigger=actionTrigger;
+ actionTrigger=row.querySelector('.row-open');
+ try{
+  if(taskRemove)confirmTaskRemoval(taskRemove);
+  else restockRemoval(kind,[restockRemove]);
+ }finally{actionTrigger=previousTrigger;}
+}
 function taskRow(t){
  const complete=t.done, due=t.dueDate?`Due ${dateText(t.dueDate)}`:'No due date';
- return `<div class="ols-row"><button class="ols-check ${complete?'done':''} ${t.repeat!=='none'?'recurring':''}" data-complete="${esc(t.id)}" aria-label="${complete?'Reopen':'Complete'} ${esc(t.title)}, ${esc(due)}" aria-pressed="${!!complete}"><span class="ols-check-circle">${complete?icon('check'):''}</span></button><div class="ols-row-content"><button class="row-open" data-task="${esc(t.id)}" data-swipe-tap aria-label="${complete?'View':'Edit'} ${esc(t.title)}, ${esc(due)}"><b class="${complete?'ols-done-title':''}">${esc(t.title)}${t.priority?' <span class="ols-priority" aria-label="High priority">!</span>':''}</b>${complete?`<span class="task-due">${esc(due)}</span>`:''}${meta(complete?`${t.completedName || profileName(t.completedBy)} completed`:assigneeName(t),complete?timeText(t.completedAt):t.dueDate===dayKey()?'Today':dateText(t.dueDate),t.amountSen?money(t.amountSen):'',t.repeat!=='none'?`${t.repeat[0].toUpperCase()}${t.repeat.slice(1)}`:'')}</button></div>${icon('right')}</div>`;
+ const row=`<div class="ols-row"><button class="ols-check ${complete?'done':''} ${t.repeat!=='none'?'recurring':''}" data-complete="${esc(t.id)}" data-swipe-tap aria-label="${complete?'Reopen':'Complete'} ${esc(t.title)}, ${esc(due)}" aria-pressed="${!!complete}"><span class="ols-check-circle">${complete?icon('check'):''}</span></button><div class="ols-row-content"><button class="row-open" data-task="${esc(t.id)}" data-swipe-tap aria-label="${complete?'View':'Edit'} ${esc(t.title)}, ${esc(due)}"><b class="${complete?'ols-done-title':''}">${esc(t.title)}${t.priority?' <span class="ols-priority" aria-label="High priority">!</span>':''}</b>${complete?`<span class="task-due">${esc(due)}</span>`:''}${meta(complete?`${t.completedName || profileName(t.completedBy)} completed`:assigneeName(t),complete?timeText(t.completedAt):t.dueDate===dayKey()?'Today':dateText(t.dueDate),t.amountSen?money(t.amountSen):'',t.repeat!=='none'?`${t.repeat[0].toUpperCase()}${t.repeat.slice(1)}`:'')}</button></div>${icon('right')}</div>`;
+ return page==='Tasks'?swipeListRow(row,t.title,`data-task-remove="${esc(t.id)}"`,{checked:complete}):row;
 }
-function sortedTasks(){return [...data.tasks].sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999') || Number(b.priority)-Number(a.priority) || String(a.title).localeCompare(String(b.title)));}
+function activeTasks(){return data.tasks.filter(task=>!task.removed);}
+function sortedTasks(){return activeTasks().sort((a,b)=>(a.dueDate||'9999').localeCompare(b.dueDate||'9999') || Number(b.priority)-Number(a.priority) || String(a.title).localeCompare(String(b.title)));}
 function babyRelative(kind){const active=activeBabySleep(data.baby,data.babyLogs),last=lastBabyEntry(data.babyLogs,kind);return kind==='sleep'&&active?`${durationText(Date.now()-active.startedAt)} sleeping`:sinceText(last?(kind==='sleep'?last.endedAt??last.startedAt:last.startedAt):null);}
-function quickBaby(){return `<section class="ols-panel baby-quick"><div class="ols-section-title" style="margin:0"><div><h3>${esc(data.baby.name?`${data.baby.name}’s little day`:'Baby’s little day')}</h3><p class="ols-meta">${data.baby.name?'The little things, shared.':'Start with a name and a birthday.'}</p></div><button class="ols-small-icon" data-page="Baby" aria-label="Open Baby">${icon('arrow')}</button></div><div class="ols-quick">${[['feed','Feed','milk'],['diaper','Diaper','baby'],['sleep','Sleep','moon']].map(([k,n,i])=>`<button data-baby-quick="${k}">${icon(i)}<b>${n}</b><small data-baby-relative="${k}">${esc(babyRelative(k))}</small></button>`).join('')}</div></section>`;}
-function babyRow(log){return `<button class="ols-menu baby-row" data-baby-log="${esc(log.id)}"><span class="ols-icon-tile">${icon({feed:'milk',diaper:'baby',sleep:'moon'}[log.kind])}</span><div class="ols-row-content"><b>${esc(babyLogTitle(log))}</b>${meta(timeText(log.startedAt),log.amountMl!==null?`${log.amountMl} ml`:'',log.kind==='sleep'?log.endedAt===null?'Sleeping':durationText(log.endedAt-log.startedAt):'',log.removed?'Removed':profileName(log.createdBy))}${log.note?`<p class="baby-preview">${esc(log.note.slice(0,100))}</p>`:''}</div>${icon('right')}</button>`;}
-function babyHeader(age){return heading(data.baby.name,`${age.months} ${age.months===1?'month':'months'} · ${age.days} ${age.days===1?'day':'days'}`,true)+`<button class="ols-text-btn baby-profile-link" data-action="baby-profile">Edit baby profile</button><div class="ols-pills baby-pills baby-tabs" aria-label="Baby sections">${[['daily','Daily Log','milk'],['growth','Growth','sprout'],['vaccines','Vaccines','vial'],['milestones','Milestones','heart'],['albums','Albums','images'],['documents','Documents','note'],['appointments','Appointments','calendar']].map(([k,n,g])=>`<button data-baby-tab="${k}" class="${babyTab===k?'active':''}" aria-pressed="${babyTab===k}">${icon(g)} ${n}</button>`).join('')}</div>`;}
-function switchBabyTab(next){if(!['daily','growth','vaccines','milestones','albums','documents','appointments'].includes(next)||next===babyTab||phase!=='ready')return;ensureNavigation()?.visit(()=>{babyTab=next;render();main.scrollTop=0;main.focus({preventScroll:true});});}
+function quickBaby(){return `<section class="ols-panel baby-quick"><div class="ols-section-title" style="margin:0"><div><h3>${esc(data.baby.name?`${data.baby.name}’s little day`:'Baby’s little day')}</h3><p class="ols-meta">${data.baby.name?'The little things, shared.':'Start with a name and a birthday.'}</p></div><button class="ols-small-icon" data-page="Baby" aria-label="Open Baby">${icon('arrow')}</button></div><div class="ols-quick">${[['feed','Feed','milk'],['diaper','Diaper','baby'],['sleep','Sleep','moon'],['pump','Pump','milk']].map(([k,n,i])=>`<button data-baby-quick="${k}">${icon(i)}<b>${n}</b><small data-baby-relative="${k}">${esc(babyRelative(k))}</small></button>`).join('')}</div></section>`;}
+function babyRow(log){const side=babySideText(log);return `<button class="ols-menu baby-row" data-baby-log="${esc(log.id)}"><span class="ols-icon-tile">${icon({feed:'milk',diaper:'baby',sleep:'moon',pump:'milk'}[log.kind])}</span><div class="ols-row-content"><b>${esc(babyLogTitle(log))}</b>${meta(timeText(log.startedAt),log.amountMl!==null?`${log.amountMl} ml`:'',side,log.kind==='sleep'?log.endedAt===null?'Sleeping':durationText(log.endedAt-log.startedAt):'',log.removed?'Removed':profileName(log.createdBy))}${log.note?`<p class="baby-preview">${esc(log.note.slice(0,100))}</p>`:''}</div>${icon('right')}</button>`;}
+function babyHeader(age){return heading(data.baby.name,`${age.months} ${age.months===1?'month':'months'} · ${age.days} ${age.days===1?'day':'days'}`,true)+`<button class="ols-text-btn baby-profile-link" data-action="baby-profile">Edit baby profile</button><div class="ols-pills baby-pills baby-tabs" aria-label="Baby sections">${[['daily','Today','baby'],['history','History','note'],['growth','Growth','sprout'],['vaccines','Vaccines','vial'],['milestones','Milestones','heart'],['albums','Albums','images'],['documents','Documents','note'],['appointments','Appointments','calendar']].map(([k,n,g])=>`<button data-baby-tab="${k}" class="${babyTab===k?'active':''}" aria-pressed="${babyTab===k}">${icon(g)} ${n}</button>`).join('')}</div>`;}
+function switchBabyTab(next){if(!['daily','history','growth','vaccines','milestones','albums','documents','appointments'].includes(next)||next===babyTab||phase!=='ready')return;ensureNavigation()?.visit(()=>{babyTab=next;render();main.scrollTop=0;main.focus({preventScroll:true});});}
 function appointmentsPage(){
  const groups=babyAppointmentGroups(data.events),searching=!!appointmentQuery.trim();let count=0;
  const content=[['upcoming','Upcoming'],['past','Past'],['cancelled','Cancelled']].map(([key,title])=>{const rows=groups[key].filter(r=>babyAppointmentMatch(r,appointmentQuery));count+=rows.length;const groupKey='baby-appointments:'+key;return rows.length?`<details class="ols-panel ols-group" data-group="${groupKey}" ${(searching||(closingGroups.has(groupKey)?closingGroups.get(groupKey):key==='upcoming'))?'open':''}><summary><h3>${title}</h3><span>${rows.length} ${icon('down')}</span></summary>${rows.map(eventRow).join('')}</details>`:'';}).join('');
@@ -357,25 +389,44 @@ function babyPage(){
  if(babyTab==='milestones')return babyHeader(age)+milestonesPage();
  if(babyTab==='vaccines')return babyHeader(age)+vaccinesPage();
  if(babyTab==='growth')return babyHeader(age)+growthPage();
+ return babyHeader(age)+(babyTab==='history'?babyHistory():babyDaily(active));
+}
+function babyDaily(active){
+ const totals=babyTodayTotals(data.babyLogs),today=dayKey(),recent=sortedBabyLogs(data.babyLogs).filter(log=>!log.removed&&dayKey(new Date(log.startedAt))===today).slice(0,4);
+ return `${babyQuick()}${active?`<section class="ols-panel baby-sleep"><div class="ols-icon-tile">${icon('moon')}</div><div><h3>Sleep in progress</h3><p data-baby-relative="sleep">${esc(babyRelative('sleep'))}</p>${meta(`Started ${timeText(active.startedAt)}`,`by ${profileName(active.createdBy)}`)}</div><button class="ols-primary" data-end-sleep="${esc(active.id)}">End sleep</button></section>`:''}
+  <section class="ols-panel baby-totals" aria-label="Today’s totals"><div class="baby-totals-header"><h2>Today</h2><span class="ols-meta">${esc(dateText(today))}</span></div><dl class="baby-total-grid"><div><dt>Feeds</dt><dd>${totals.feeds}</dd></div><div><dt>Diapers</dt><dd>${totals.diapers}</dd></div><div><dt>Sleep</dt><dd>${esc(durationText(totals.sleepMs))}</dd></div></dl><div class="baby-totals-milk"><span>Bottle <b>${esc(totals.bottleMl)} ml</b></span><span>Pumped <b>${esc(totals.pumpedMl)} ml</b></span></div></section>
+  <div class="ols-section-title baby-activity-title"><h2>Recent activity</h2><button class="ols-text-btn" data-baby-tab="history">See all</button></div><div class="ols-panel baby-activity">${recent.length?recent.map(babyRow).join(''):'<p class="ols-note">No logs today.</p>'}</div><p class="footer-note">A shared journal, not medical advice. Times follow Malaysia time.</p>`;
+}
+function babyHistory(){
  const list=sortedBabyLogs(data.babyLogs).filter(l=>(babyFilter==='all'||l.kind===babyFilter)&&babyLogMatch(l,babyQuery)),groups=babyLogGroups(list.filter(l=>!l.removed)),removed=list.filter(l=>l.removed);
- return babyHeader(age)+`${quickBaby()}${active?`<section class="ols-panel baby-sleep"><div class="ols-icon-tile">${icon('moon')}</div><div><h3>Sleep in progress</h3><p data-baby-relative="sleep">${esc(babyRelative('sleep'))}</p>${meta(`Started ${timeText(active.startedAt)}`,`by ${profileName(active.createdBy)}`)}</div><button class="ols-primary" data-end-sleep="${esc(active.id)}">End sleep</button></section>`:''}<div class="ols-section-title"><h2>Daily log</h2><button class="ols-text-btn" data-action="past-sleep">+ Past sleep</button></div><label class="ols-search list-search">${icon('search')}<input id="baby-search" type="search" placeholder="Search baby logs" aria-label="Search baby logs" maxlength="160" value="${esc(babyQuery)}" autocomplete="off"></label><div class="ols-pills baby-pills" aria-label="Filter baby logs">${[['all','All'],['feed','Feed'],['diaper','Diaper'],['sleep','Sleep']].map(([k,n])=>`<button data-baby-filter="${k}" class="${babyFilter===k?'active':''}" aria-pressed="${babyFilter===k}">${n}</button>`).join('')}</div>${groups.map(([date,logs],i)=>{const key='baby:'+date;return `<details class="ols-panel ols-group" data-group="${key}" ${(closingGroups.has(key)?closingGroups.get(key):i<2)?'open':''}><summary><h3>${date===dayKey()?'Today':esc(dateText(date))}</h3><span>${logs.length} ${icon('down')}</span></summary>${logs.map(babyRow).join('')}</details>`;}).join('')||'<section class="ols-panel empty-card"><h3>A little space for today</h3><p class="ols-note">No logs in this view yet.</p></section>'}${removed.length?`<details class="ols-panel ols-group" data-group="baby-removed" ${closingGroups.get('baby-removed')?'open':''}><summary><h3>Removed logs</h3><span>${removed.length} ${icon('down')}</span></summary>${removed.map(babyRow).join('')}</details>`:''}<p class="footer-note">A shared journal, not medical advice.<br>Times follow Malaysia time.</p>`;
+ return `<div class="ols-section-title"><h2>History</h2><button class="ols-text-btn" data-action="past-sleep">+ Past sleep</button></div><label class="ols-search list-search">${icon('search')}<input id="baby-search" type="search" placeholder="Search baby logs" aria-label="Search baby logs" maxlength="160" value="${esc(babyQuery)}" autocomplete="off"></label><div class="ols-pills baby-pills" aria-label="Filter baby logs">${[['all','All'],['feed','Feed'],['diaper','Diaper'],['sleep','Sleep'],['pump','Pump']].map(([k,n])=>`<button data-baby-filter="${k}" class="${babyFilter===k?'active':''}" aria-pressed="${babyFilter===k}">${n}</button>`).join('')}</div>${groups.map(([date,logs],i)=>{const key='baby:'+date;return `<details class="ols-panel ols-group" data-group="${key}" ${(closingGroups.has(key)?closingGroups.get(key):i<2)?'open':''}><summary><h3>${date===dayKey()?'Today':esc(dateText(date))}</h3><span>${logs.length} ${icon('down')}</span></summary>${logs.map(babyRow).join('')}</details>`;}).join('')||'<section class="ols-panel empty-card"><h3>No logs in this view</h3></section>'}${removed.length?`<details class="ols-panel ols-group" data-group="baby-removed" ${closingGroups.get('baby-removed')?'open':''}><summary><h3>Removed logs</h3><span>${removed.length} ${icon('down')}</span></summary>${removed.map(babyRow).join('')}</details>`:''}<p class="footer-note">Times follow Malaysia time.</p>`;
 }
 function babyProfileForm(){const old=data.baby,revision=old.revision??null;sheet(old.name?'Edit baby profile':'New baby profile',field('Baby’s name','name','text',old.name||'','required maxlength="60" autocomplete="off"')+field('Birth date','birthDate','date',old.birthDate||'','required min="1900-01-01" max="'+dayKey()+'"')+field('Due date (optional, for leap guide)','dueDate','date',old.dueDate||'','min="1900-01-01" max="2100-12-31"')+'<p class="quiet">Due date changes only the leap reference. Shared with your partner. Age uses calendar months and days. Please leave ID numbers and bank details out.</p>',async f=>backend.saveBaby(validateBaby(Object.fromEntries(f)),revision));}
-function babyQuick(kind){if(!data.baby.name){babyProfileForm();return;}const active=activeBabySleep(data.baby,data.babyLogs);if(kind==='sleep'&&active){babyLogDetail(active.id);return;}babyLogForm(kind,null,kind==='sleep'?'start':'new');}
-function babyLogChooser(){if(!data.baby.name){babyProfileForm();return;}sheet('New baby log',`<div class="baby-choices">${[['feed','Feed','milk'],['diaper','Diaper','baby'],['sleep','Sleep','moon']].map(([k,n,i])=>`<button class="ols-menu" data-baby-quick="${k}">${icon(i)}<b>${n}</b>${icon('right')}</button>`).join('')}<button class="ols-menu" data-action="past-sleep">${icon('moon')}<b>Add a past sleep</b>${icon('right')}</button></div>`);}
+function babyQuick(kind){if(!data.baby.name){babyProfileForm();return;}const active=activeBabySleep(data.baby,data.babyLogs);if(kind==='sleep'&&active){babyLogDetail(active.id);return;}if(kind==='feed'){babyFeedChooser();return;}babyLogForm(kind,null,kind==='sleep'?'start':'new');}
+function babyLogChooser(){if(!data.baby.name){babyProfileForm();return;}sheet('New baby log',`<div class="baby-choices">${[['feed','Feed','milk'],['diaper','Diaper','baby'],['sleep','Sleep','moon'],['pump','Pump','milk']].map(([k,n,i])=>`<button class="ols-menu" data-baby-quick="${k}">${icon(i)}<b>${n}</b>${icon('right')}</button>`).join('')}<button class="ols-menu" data-action="past-sleep">${icon('moon')}<b>Add a past sleep</b>${icon('right')}</button></div>`);}
+function babyFeedChooser(){sheet('Log a feed',`<div class="baby-choices"><button class="ols-menu" data-action="baby-breast">${icon('heart')}<b>Breastfeeding timer</b>${icon('right')}</button><button class="ols-menu" data-action="baby-manual">${icon('milk')}<b>Enter breastfeed times</b>${icon('right')}</button><button class="ols-menu" data-action="baby-bottle">${icon('milk')}<b>Bottle or other feed</b>${icon('right')}</button></div>`);}
+function babyTimer(){if(!user?.uid)return null;if(nursingAccount!==user.uid){nursingAccount=user.uid;nursingTimer=createBabyTimer(localStorage,user.uid);}return nursingTimer;}
+function renderNursingTimer(){if(overlay.hidden)return;const panel=overlay.querySelector('[data-nursing-timer]');if(!panel)return;const timer=babyTimer();if(!timer)return;for(const side of ['left','right']){const button=panel.querySelector(`[data-baby-side="${side}"]`),clock=button.querySelector('output');button.setAttribute('aria-pressed',String(timer.value?.active===side));clock.textContent=babyTimerClock(timer.duration(side));}const status=panel.querySelector('[role="status"]');status.textContent=timer.value?.active?`${timer.value.active==='left'?'Left':'Right'} side running`:timer.value?'Paused':'Choose a side to start';panel.querySelector('[data-action="baby-timer-pause"]').disabled=!timer.value?.active;panel.querySelector('[data-action="baby-timer-reset"]').disabled=!timer.value;overlay.querySelector('[type="submit"]').disabled=timer.duration('left')+timer.duration('right')<1000;}
+function babyNursingForm(){const timer=babyTimer();if(!timer||!data.baby.name)return;sheet('Breastfeeding timer',`<div class="baby-nursing" data-nursing-timer><div class="baby-nursing-pair">${[['left','Left'],['right','Right']].map(([side,label])=>`<button type="button" class="ols-secondary baby-timer-side" data-baby-side="${side}" aria-label="${label}" aria-pressed="false"><output>0:00</output><span>${label}</span></button>`).join('')}</div><p class="ols-meta baby-timer-status" role="status"></p><div class="baby-nursing-pair"><button type="button" class="ols-secondary" data-action="baby-timer-pause">Pause</button><button type="button" class="ols-text-btn" data-action="baby-timer-reset">Reset timer</button></div></div>`,async()=>{const draft=timer.pause();if(!draft||draft.left+draft.right<1000)throw safeError('Run the timer for at least one second before saving.');await backend.saveBabyLog(draft.id,validateBabyLog({kind:'feed',feedType:'breast',startedAt:draft.startedAt,leftMs:draft.left||null,rightMs:draft.right||null},data.baby),null);timer.clear();return {toastText:'Breastfeed saved.'};});const submit=overlay.querySelector('[type="submit"]');submit.textContent='Save feed';submit.disabled=true;renderNursingTimer();const interval=setInterval(renderNursingTimer,1000);sheetCleanup=()=>clearInterval(interval);}
+function babyManualForm(){const start=malaysiaInput(),id=backend.newBabyLogId();sheet('Log breastfeeding',`<div class="ols-grid2">${field('Left (minutes)','left','number','','min="0" max="360" step="0.1" inputmode="decimal"')}${field('Right (minutes)','right','number','','min="0" max="360" step="0.1" inputmode="decimal"')}</div>${field('Started at','startedAt','datetime-local',start,`required min="${data.baby.birthDate}T00:00"`)}<label class="ols-field">Note (optional)<textarea name="note" maxlength="2000"></textarea></label>`,async form=>{const startedAt=parseBabyTime(form.get('startedAt')),minutes=value=>value?Math.round(Number(value)*60000):null;await backend.saveBabyLog(id,validateBabyLog({kind:'feed',feedType:'breast',startedAt,leftMs:minutes(form.get('left')),rightMs:minutes(form.get('right')),note:form.get('note')},data.baby),null);return {toastText:'Breastfeed saved.'};});}
 function babyLogForm(kind,id=null,mode='new'){
  if(!data.baby.name){babyProfileForm();return;}const old=data.babyLogs.find(l=>l.id===id);if(id&&(!old||old.removed)){toast('Open the latest log before editing.');return;}
  const recordId=id||backend.newBabyLogId(),revision=old?.revision??null,start=old?.startedAt??Date.now(),ended=kind==='sleep'&&(mode==='past'||mode==='end'||old?.endedAt!=null),min=data.baby.birthDate+'T00:00';
  const select=(name,label,choices,value)=>`<label class="ols-field">${label}<select name="${name}" aria-label="${label}">${choices.map(([v,t])=>`<option value="${v}" ${v===value?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
- const title=mode==='end'?'End sleep':id?'Edit '+(kind==='feed'?'feed':kind==='diaper'?'diaper change':'sleep'):kind==='sleep'?(ended?'Add past sleep':'Start sleep'):'Log '+(kind==='feed'?'a feed':'a diaper change');
- sheet(title,field(kind==='sleep'?'Started at':'When','startedAt','datetime-local',malaysiaInput(start),`required min="${min}"`)+(ended?field('Ended at','endedAt','datetime-local',malaysiaInput(old?.endedAt??Date.now()),`required min="${min}"`):'')+(kind==='feed'?select('feedType','Feeding type',FEED_TYPES,old?.feedType||'breast')+`<div id="baby-amount">${field('Amount in ml (optional)','amountMl','number',old?.amountMl??'','min="0.1" max="9999" step="0.1" inputmode="decimal"')}</div>`:kind==='diaper'?select('diaperType','Diaper type',DIAPER_TYPES,old?.diaperType||'wet'):'')+`<label class="ols-field">A little note (optional)<textarea name="note" rows="3" maxlength="2000">${esc(old?.note||'')}</textarea></label><p class="quiet">Times follow Malaysia time.${kind==='sleep'&&!ended?' This sleep stays running until either of you ends it.':''}</p>`,async f=>{
-  const input={...Object.fromEntries(f),kind,startedAt:parseBabyTime(f.get('startedAt')),endedAt:ended?parseBabyTime(f.get('endedAt')):null};await backend.saveBabyLog(recordId,validateBabyLog(input,data.baby),revision);
+ const title=mode==='end'?'End sleep':id?'Edit '+(kind==='feed'?'feed':kind==='diaper'?'diaper change':kind==='pump'?'pumping session':'sleep'):kind==='sleep'?(ended?'Add past sleep':'Start sleep'):kind==='pump'?'Log pumping session':kind==='feed'?'Log a feed':'Log a diaper change';
+ const amount=field(kind==='pump'?'Amount (ml)':'Amount in ml (optional)','amountMl','number',old?.amountMl??'','min="0.1" max="9999" step="0.1" inputmode="decimal" '+(kind==='pump'?'required':''));
+ const side=select('pumpSide','Pumping side (optional)',[...PUMP_SIDES,['','Not set']],old?.pumpSide||'');
+ const detail=kind==='feed'?select('feedType','Feeding type',FEED_TYPES,old?.feedType||'expressed')+`<div id="baby-amount">${amount}</div><div id="baby-sides" class="ols-grid2">${field('Left (minutes)','leftMinutes','number',old?.leftMs?old.leftMs/60000:'','min="0" max="360" step="0.1" inputmode="decimal"')}${field('Right (minutes)','rightMinutes','number',old?.rightMs?old.rightMs/60000:'','min="0" max="360" step="0.1" inputmode="decimal"')}</div>`:kind==='diaper'?select('diaperType','Diaper type',DIAPER_TYPES,old?.diaperType||'wet'):kind==='pump'?side+amount:'';
+ sheet(title,field(kind==='sleep'?'Started at':'Date and time','startedAt','datetime-local',malaysiaInput(start),`required min="${min}"`)+(ended?field('Ended at','endedAt','datetime-local',malaysiaInput(old?.endedAt??Date.now()),`required min="${min}"`):'')+detail+`<label class="ols-field">A little note (optional)<textarea name="note" rows="3" maxlength="2000">${esc(old?.note||'')}</textarea></label><p class="quiet">Times follow Malaysia time.${kind==='sleep'&&!ended?' This sleep stays running until either of you ends it.':''}</p>`,async f=>{
+  const input={...Object.fromEntries(f),kind,startedAt:parseBabyTime(f.get('startedAt')),endedAt:ended?parseBabyTime(f.get('endedAt')):null};
+  if(kind==='feed'){input.leftMs=input.leftMinutes?Math.round(Number(input.leftMinutes)*60000):null;input.rightMs=input.rightMinutes?Math.round(Number(input.rightMinutes)*60000):null;}
+  await backend.saveBabyLog(recordId,validateBabyLog(input,data.baby),revision);
  });
- if(kind==='feed'){const select=overlay.querySelector('[name="feedType"]'),amount=overlay.querySelector('#baby-amount');const change=()=>{amount.hidden=!canMeasureFeed(select.value);amount.querySelector('input').disabled=amount.hidden;};select.addEventListener('change',change);change();}
+ if(kind==='feed'){const feeding=overlay.querySelector('[name="feedType"]'),amountBox=overlay.querySelector('#baby-amount'),sides=overlay.querySelector('#baby-sides');const change=()=>{const breast=feeding.value==='breast',measured=canMeasureFeed(feeding.value);amountBox.hidden=!measured;amountBox.querySelector('input').disabled=!measured;sides.hidden=!breast;for(const input of sides.querySelectorAll('input'))input.disabled=!breast;};feeding.addEventListener('change',change);change();}
  if(kind==='sleep'&&mode==='start')overlay.querySelector('[type="submit"]').textContent='Start sleep';
  if(mode==='end')overlay.querySelector('[type="submit"]').textContent='End sleep';
 }
-function babyLogDetail(id){const l=data.babyLogs.find(l=>l.id===id);if(!l)return;sheet(babyLogTitle(l),`${meta(l.removed?'Removed':'Logged',timeText(l.startedAt),`by ${profileName(l.createdBy)}`)}${l.amountMl!=null?`<p class="baby-amount">${esc(l.amountMl)} ml</p>`:''}${l.kind==='sleep'?`<p class="ols-note">${l.endedAt===null?'Started '+esc(timeText(l.startedAt))+(l.removed?' · Unfinished, set aside':' · Still running'):esc(timeText(l.startedAt))+' → '+esc(timeText(l.endedAt))+' · '+esc(durationText(l.endedAt-l.startedAt))}</p>`:''}${l.note?`<div class="note-body">${esc(l.note)}</div>`:''}${meta(`Updated by ${profileName(l.updatedBy||l.createdBy)}`,timeText(l.updatedAt))}${l.removed?'<p class="quiet">Restore brings back this log. An unfinished sleep can be restored only when no other sleep is running.</p>':`<div class="ols-actions"><button class="ols-secondary" data-edit-baby-log="${esc(id)}">Edit log</button>${l.kind==='sleep'&&l.endedAt===null?`<button class="ols-primary" data-end-sleep="${esc(id)}">End sleep</button>`:''}</div>`}<button class="ols-text-btn" data-baby-remove="${esc(id)}" data-value="${!l.removed}" data-revision="${l.revision}">${l.removed?'Restore log':'Remove log'}</button>`);}
+function babyLogDetail(id){const l=data.babyLogs.find(l=>l.id===id);if(!l)return;const sides=babySideText(l);sheet(babyLogTitle(l),`${meta(l.removed?'Removed':'Logged',timeText(l.startedAt),`by ${profileName(l.createdBy)}`)}${l.amountMl!=null?`<p class="baby-amount">${esc(l.amountMl)} ml</p>`:''}${sides?`<p class="ols-note">${esc(sides)}</p>`:''}${l.kind==='sleep'?`<p class="ols-note">${l.endedAt===null?'Started '+esc(timeText(l.startedAt))+(l.removed?' · Unfinished, set aside':' · Still running'):esc(timeText(l.startedAt))+' → '+esc(timeText(l.endedAt))+' · '+esc(durationText(l.endedAt-l.startedAt))}</p>`:''}${l.note?`<div class="note-body">${esc(l.note)}</div>`:''}${meta(`Updated by ${profileName(l.updatedBy||l.createdBy)}`,timeText(l.updatedAt))}${l.removed?'<p class="quiet">Restore brings back this log.</p>':`<div class="ols-actions"><button class="ols-secondary" data-edit-baby-log="${esc(id)}">Edit log</button>${l.kind==='sleep'&&l.endedAt===null?`<button class="ols-primary" data-end-sleep="${esc(id)}">End sleep</button>`:''}</div>`}<button class="ols-text-btn" data-baby-remove="${esc(id)}" data-value="${!l.removed}" data-revision="${l.revision}">${l.removed?'Restore log':'Remove log'}</button>`);}
 function confirmBabyRemoval(id,revision){sheet('Set this log aside?',`<p class="ols-note">The record stays in Removed logs, where you can restore it.${data.baby.activeSleepId===id?' This also clears the running sleep timer.':''}</p><div class="ols-actions"><button class="ols-secondary" data-action="close">Cancel</button><button class="ols-primary" data-confirm-baby="${esc(id)}" data-revision="${revision}">Remove log</button></div>`);}
 async function removeBabyLog(id,removed,revision){
  if(busy||sheetBusy||phase!=='ready')return;if(authRefreshing){toast('We’re checking your sign-in. Try again in a moment.');return;}
@@ -437,22 +488,22 @@ function saveJournalPreference(name,value){
  const uid=user?.uid;
  if(uid){try{localStorage.setItem(`sama-sama-demo:journal:${uid}:${name}`,JSON.stringify(value));}catch{}}
 }
-const journalTools=[...shortcutList,['Finance','wallet'],['Settings','settings']];
-const pinnedTools=()=>chooseJournalPins(journalPreference('pins'),journalTools.map(([name])=>name));
-function homeTools(){
- sheet('All tools',`<div class="journal-tools">${journalTools.map(([name,glyph])=>
-  `<button class="ols-menu" data-page="${name}">${icon(glyph)}<b>${name}</b>${icon('right')}</button>`).join('')}</div>`);
+const moreDestinations=[
+ ['Baby','baby'],['Planner','note'],['Restock','basket'],['Memories','images'],
+ ['Recipes','recipe'],['Wishlist','heart'],['Settings','settings']
+];
+function moreLinks(){
+ return moreDestinations.map(([name,glyph])=>
+  `<button class="preview-more-link" type="button" data-page="${name}"><span class="ols-icon-tile">${icon(glyph)}</span><span>${name}</span></button>`).join('');
 }
-function editHomePins(){
- const current=pinnedTools();
- sheet('Pinned tools',`<p class="ols-note">Choose four shortcuts for this device.</p><div class="journal-pin-picker">${journalTools.map(([name])=>
-  `<label><input type="checkbox" name="pin" value="${name}" ${current.includes(name)?'checked':''}> ${name}</label>`).join('')}</div>`,form=>{
-  const picked=form.getAll('pin');
-  if(picked.length!==4)throw safeError('Choose exactly four tools.');
-  saveJournalPreference('pins',[...current.filter(name=>picked.includes(name)),...picked.filter(name=>!current.includes(name))]);
-  render();
-  return {toastText:'Shortcuts updated.'};
- });
+function toggleMoreMenu(){
+ if(overlay.classList.contains('preview-more-overlay')){requestCloseSheet();return;}
+ if(nav.hidden||!overlay.hidden||navigation?.isLocked())return;
+ sheet('More',`<div class="preview-more-links">${moreLinks()}</div>`);
+ if(overlay.hidden)return;
+ overlay.classList.add('preview-more-overlay');
+ overlay.querySelector('.ols-sheet')?.setAttribute('id','preview-more-menu');
+ nav.querySelector('[data-action="nav-more"]')?.setAttribute('aria-expanded','true');
 }
 function openHomeSearch(){
  ensureNavigation()?.visit(()=>{
@@ -468,7 +519,7 @@ function home(){
  const upcomingDate=upcomingPreview.find(item=>item.kind==='event'||item.kind==='vaccine')?.date??today;
  const days=daysTogether(data.space.relationshipStart),week=weekStart(today);
  const due=journalToday(todayItems);
- const overdue=data.tasks.filter(t=>taskGroup(t,today)==='Overdue').length;
+ const overdue=activeTasks().filter(t=>taskGroup(t,today)==='Overdue').length;
  const overdueBills=billsForMonth(data.bills,data.billRecords,today.slice(0,7)).filter(bill=>!bill.paid&&bill.dueDate<today).length;
  const trip=preferredRestockTrip(data.restockTrips,journalPreference('trip'));
  const tripItems=trip?restockItemsFor(data.restock,trip.id):[];
@@ -482,7 +533,7 @@ function home(){
  const month=new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'}).format(day);
  const billStatus=overdueBills?overdueBills+' overdue '+(overdueBills===1?'bill':'bills')+' this month':'No overdue bills';
  const moneySpent=money(expenseSummary(expensesForMonth(data.expenses,today.slice(0,7))).total);
- const count=uid=>uid?data.tasks.filter(t=>t.done&&t.completedBy===uid&&millis(t.completedAt)&&dayKey(new Date(millis(t.completedAt)))>=week&&dayKey(new Date(millis(t.completedAt)))<=today).length:0;
+ const count=uid=>uid?activeTasks().filter(t=>t.done&&t.completedBy===uid&&millis(t.completedAt)&&dayKey(new Date(millis(t.completedAt)))>=week&&dayKey(new Date(millis(t.completedAt)))<=today).length:0;
  const row=(glyph,title,sub,attrs)=>`<button class="journal-link-row" ${attrs}>${icon(glyph)}<span><b>${esc(title)}</b>${meta(sub)}</span>${icon('right')}</button>`;
  const homeTimelineRow=item=>item.kind==='bill'?billRow(item.record,{showIcon:true}):timelineRow(item);
  const memoryMarkup=memory?`<button class="journal-memory" data-memory="${esc(memory.id)}" aria-label="Open memory ${esc(memory.caption||dateText(memory.date))}">
@@ -508,7 +559,7 @@ function home(){
    </section>
    <div class="journal-status" role="group" aria-label="Bills and shopping">
     <button class="journal-status-tile journal-status-bills" data-page="Bills">${icon('receipt')}<b>Bills</b><small>${esc(billStatus)}</small></button>
-    <button class="journal-status-tile journal-status-restock" data-page="Restock">${icon('basket')}<b>Restock</b><small>${esc([trip?.title,shoppingStatus].filter(Boolean).join(' · '))}</small></button>
+    <button class="journal-status-tile journal-status-restock" ${trip?`data-restock-trip="${esc(trip.id)}"`:'data-page="Restock"'}>${icon('basket')}<b>Restock</b><small>${esc([trip?.title,shoppingStatus].filter(Boolean).join(' · '))}</small></button>
    </div>
    <section aria-labelledby="journal-upcoming"><div class="journal-section-title"><h2 id="journal-upcoming">Coming up</h2><button class="ols-text-btn" data-home-date="${upcomingDate}">Calendar ${icon('right')}</button></div>
     <div class="journal-rows">${upcomingPreview.length?upcomingPreview.map(homeTimelineRow).join(''):'<p class="journal-empty">No plans in the next two days.</p>'}</div>
@@ -516,9 +567,6 @@ function home(){
    </section>
    <section aria-labelledby="journal-memories"><div class="journal-section-title"><h2 id="journal-memories">Memories</h2><button class="ols-text-btn" data-page="Memories">See all ${icon('right')}</button></div>
     ${memoryMarkup}
-   </section>
-   <section aria-labelledby="journal-pins"><div class="journal-section-title"><h2 id="journal-pins">Pinned tools</h2><button class="ols-text-btn" data-action="edit-home-pins">Edit</button></div>
-    <div class="journal-pins">${pinnedTools().map(name=>`<button data-page="${name}">${icon(journalTools.find(([tool])=>tool===name)[1])}<span>${name}</span></button>`).join('')}</div><button class="ols-text-btn" data-action="home-tools">All tools ${icon('right')}</button>
    </section>
    ${quickBaby()}${homeChat()}
    <section aria-labelledby="journal-week"><div class="journal-section-title"><h2 id="journal-week">At a glance</h2></div><div class="journal-rows">
@@ -682,9 +730,6 @@ function financePaymentDetail(id){
   </dl>${payment.linkedExpenseId?'<p class="ols-note">Linked to an expense. This payment is counted once in cash flow.</p>':''}
   <div class="ols-actions"><button class="ols-secondary" data-action="close">Close</button></div>`);
 }
-function plannerHeading(active){
- return heading('Planner')+`<div class="journal-tabs" data-page-swipe="planner" aria-label="Planner views">${['Tasks','Notes'].map(label=>`<button data-page="${label}" data-swipe-tap aria-pressed="${label===active}">${label}</button>`).join('')}</div>`;
-}
 function taskFilters(){
  const options=(items,selected)=>items.map(([value,label])=>`<option value="${value}" ${value===selected?'selected':''}>${label}</option>`).join('');
  sheet('Task filters',`<label class="ols-field">Task view<select name="view">${options([['focus','Focus'],['all','All tasks']],taskView)}</select></label>
@@ -698,7 +743,7 @@ function taskFilters(){
 }
 function taskPage(){
  const settings={query:taskQuery,priority:priorityOnly,assignee:filter,uid:user.uid,view:taskView,repeat:taskRepeat,includeDone:taskIncludeDone};
- const list=filterTasks(sortedTasks(),settings);
+ const list=filterTasks(sortedTasks(),{...settings,view:'all'});
  const searching=!!taskQuery.trim();
  const optionsActive=priorityOnly||taskView==='all'||taskRepeat!=='any'||!taskIncludeDone;
  const filterActive=searching||optionsActive||filter!=='all';
@@ -707,17 +752,23 @@ function taskPage(){
   const tasks=list.filter(t=>taskGroup(t)===group);
   if(!tasks.length)return '';
   if(group==='Done')tasks.sort((a,b)=>millis(b.completedAt)-millis(a.completedAt));
-  const open=closingGroups.has(group)?closingGroups.get(group):group!=='Done';
-  return `<details class="ols-group journal-group" data-group="${group}" ${open?'open':''}><summary><h3>${group}</h3><span>${tasks.length} ${icon('down')}</span></summary><div class="journal-rows">${tasks.map(taskRow).join('')}</div></details>`;
+  const openByDefault=group!=='Done'&&(group!=='Scheduled'||taskView==='all');
+  const open=(group==='Scheduled'&&searching)||(closingGroups.get(group)??openByDefault);
+  return `<details class="ols-panel ols-group journal-list-group" data-group="${group}" ${open?'open':''}><summary><h3>${group}</h3><span>${tasks.length} ${icon('down')}</span></summary><div class="journal-rows">${tasks.map(taskRow).join('')}</div></details>`;
  }).join('');
- return plannerHeading('Tasks')+`<div class="journal-filter-bar" aria-label="Task filters">${[['all','Everyone'],['mine','Mine'],['partner','Partner']].map(([value,label])=>
+ const removed=data.tasks.filter(t=>t.removed).sort((a,b)=>millis(b.removedAt)-millis(a.removedAt));
+ const removedPanel=removed.length?`<details class="ols-panel ols-group journal-list-group" data-group="tasks:removed" ${closingGroups.get('tasks:removed')?'open':''}>
+  <summary><h3>Removed</h3><span>${removed.length} ${icon('down')}</span></summary>
+  <div class="journal-rows">${removed.map(t=>`<div class="ols-row removed-task-row"><div><b>${esc(t.title)}</b>${meta(assigneeName(t),t.dueDate?dateText(t.dueDate):'')}</div>
+   <button type="button" class="ols-text-btn" data-task-restore="${esc(t.id)}" aria-label="Restore ${esc(t.title)}">Restore</button></div>`).join('')}</div>
+ </details>`:'';
+ return heading('Planner')+`<div class="journal-filter-bar" aria-label="Task filters">${[['all','Everyone'],['mine','Mine'],['partner','Partner']].map(([value,label])=>
   `<button id="task-assignee-${value}" data-filter="${value}" aria-pressed="${filter===value}">${label}</button>`).join('')}
   <div class="task-filter-actions"><button class="ols-small-icon" id="task-search-toggle" data-action="toggle-task-search" aria-label="Search tasks" aria-expanded="${taskSearchOpen}" aria-controls="task-search-field">${icon('search')}</button><button class="ols-text-btn" data-action="task-filters">Filters${optionsActive?' · On':''}</button></div></div>
-  <label class="ols-search list-search task-search" id="task-search-field" ${taskSearchOpen?'':'hidden'}>${icon('search')}<input id="task-search" type="search" maxlength="160" placeholder="Search tasks" aria-label="Search tasks" value="${esc(taskQuery)}" autocomplete="off"></label><div data-page-swipe="planner">`
+  <label class="ols-search list-search task-search" id="task-search-field" ${taskSearchOpen?'':'hidden'}>${icon('search')}<input id="task-search" type="search" maxlength="160" placeholder="Search tasks" aria-label="Search tasks" value="${esc(taskQuery)}" autocomplete="off"></label><div class="planner-list">`
   +(filterActive?`<div class="journal-filter-summary">${meta(searching&&!taskSearchOpen?`“${taskQuery.trim()}”`:'',taskView==='all'?'All tasks':'',taskRepeat==='any'?'':taskRepeat,priorityOnly?'Priority only':'',!taskIncludeDone?'Open tasks only':'')}<button class="ols-text-btn" data-action="clear-task-search">Clear filters</button></div>`:'')
-  +(searching?'<p class="quiet search-scope">Searching all saved tasks, including Scheduled.</p>':
-     !grouped&&taskView==='focus'&&data.tasks.some(t=>taskGroup(t)==='Scheduled')?'<p class="quiet">Later tasks are saved. Choose All tasks in Filters.</p>':'')
-  +(grouped||`<div class="journal-empty"><p>${!data.tasks.length?'No shared tasks yet.':searching?'No matching tasks.':'No tasks match this view.'}</p></div>`)+'</div>';
+  +(searching?'<p class="quiet search-scope">Searching all saved tasks, including Scheduled.</p>':'')
+  +(grouped||`<div class="journal-empty"><p>${!activeTasks().length?'No shared tasks yet.':searching?'No matching tasks.':'No tasks match this view.'}</p></div>`)+removedPanel+'</div>';
 }
 function cleanupRecord(kind,id){return data[({item:'restock',trip:'restockTrips',shortcut:'restockShortcuts',goal:'savingsGoals',entry:'savingsEntries',recipe:'recipes'})[kind]]?.find(x=>x.id===id);}
 function permanentButton(kind,record){return record?.removed?`<button type="button" class="ols-text-btn danger-action" data-permanent="${esc(record.id)}" data-kind="${kind}">${record.purging?'Finish permanent deletion':'Delete permanently'}</button>`:'';}
@@ -767,78 +818,232 @@ function restockSelectItems(){
 async function undoCleanup(){const action=toastAction;if(action?.kind!=='cleanup'||busy||sheetBusy)return;const gen=generation;busy=true;try{await backend.setRestockRemoved(action.entity,action.records,false);if(gen===generation)toast('Restored, with the original details.');}catch(e){if(gen===generation)toast(friendlyError(e));}finally{if(gen===generation){busy=false;appUpdater?.refresh();}}}
 function restockCurrentLocation(){return restockScreen==='shopee'?'shopee':restockScreen==='trip'?restockTripId:'existing';}
 function restockCurrentTrip(){return data.restockTrips.find(t=>t.id===restockTripId);}
-function restockVisit(screen,tripId=null,tab='needed'){visitPage('Restock',{...(screen==='overview'?restockLanding():{restockScreen:screen,restockTripId:tripId}),restockTab:tab});}
+function restockVisit(screen,tripId=null,tab='needed'){visitPage('Restock',{restockScreen:screen,restockTripId:tripId,restockTab:tab});}
 function restockSearch(placeholder){return `<label class="ols-search">${icon('search')}<input id="restock-search" type="search" maxlength="160" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(restockQuery)}" autocomplete="off"></label>`;}
 function restockCard(t){const items=restockItemsFor(data.restock,t.id),n=items.filter(i=>!i.bought).length;return `<button class="ols-panel restock-trip-card" data-restock-trip="${esc(t.id)}"><span><b>${esc(t.title)}</b>${meta(dateText(t.date),t.place)}<span class="restock-trip-meta"><span class="restock-badge">${icon(t.archived?'note':'basket')}${t.archived?'Past trip':`${n} needed`}</span><small>${items.length-n} bought${t.archived&&n?` · ${n} left unbought`:''}</small></span></span>${icon('right')}</button>`;}
 function rememberRestockTrip(trip){
  if(trip&&!trip.archived&&!trip.removed)saveJournalPreference('trip',trip.id);
 }
-function restockLanding(){
- const trip=preferredRestockTrip(data.restockTrips,journalPreference('trip'));
- return {restockScreen:trip?'trip':'kitchen',restockTripId:trip?.id||null};
+function restockHeader(title, section = 'kitchen') {
+ return `<div class="journal-return">${backButton()}</div><header class="journal-heading restock-heading">
+  <h1>${esc(title)}</h1><button class="ols-small-icon restock-manage-trigger" data-action="manage-restock" aria-label="Manage Restock" aria-haspopup="dialog">${icon('ellipsis')}</button>
+ </header><div class="journal-filter-bar restock-lists" aria-label="Shopping lists">
+  <button data-restock-screen="overview" aria-pressed="${section==='kitchen'}">Kitchen &amp; Dry</button>
+  <button data-restock-screen="shopee" aria-pressed="${section==='shopee'}">Shopee</button>
+ </div>`;
 }
-function restockHeader(title,section='kitchen'){
- return `<div class="journal-return">${backButton()}</div><header class="journal-heading"><h1>${title}</h1></header>
-  <div class="journal-filter-bar restock-lists" aria-label="Shopping lists">
-   <button data-restock-screen="overview" aria-pressed="${section==='kitchen'}">Kitchen &amp; Dry</button>
-   <button data-restock-screen="shopee" aria-pressed="${section==='shopee'}">Shopee</button>
-  </div>`;
+function restockManage() {
+ const inList=['trip','existing','shopee'].includes(restockScreen);
+ const trip=inList&&restockScreen==='trip'?restockCurrentTrip():null;
+ const editable=inList&&(!trip||(!trip.archived&&!trip.removed));
+ const items=restockItemsFor(data.restock,restockCurrentLocation()).filter(item=>restockMatch(item,restockQuery));
+ const action=(attributes, glyph, label)=>`<button class="ols-menu" ${attributes}>${icon(glyph)}<b>${label}</b>${icon('right')}</button>`;
+ sheet('Manage Restock',`<div class="journal-tools restock-manage-menu">
+  ${trip&&editable?action('data-action="edit-restock-trip"','note','Edit trip'):''}
+  ${editable&&items.length?action('data-action="select-restock"','tasks','Select items'):''}
+  ${action('data-restock-screen="shortcuts"','repeat','Manage shortcuts')}
+  ${action('data-restock-screen="removed"','basket','Removed items &amp; trips')}
+  ${trip&&!trip.removed?action(`data-restock-remove="${esc(trip.id)}" data-kind="trip"`,'close','Remove trip'):''}
+ </div>`);
 }
-function restockPage(){
+function restockDraftInput(location, title, quantity='1') {
+ const known=[...data.restockShortcuts.filter(item=>!item.removed),...RESTOCK_SUGGESTIONS];
+ const match=known.find(item=>restockMatches([item],{title,category:item.category}).length);
+ return {title,category:match?.category||'Other',quantity,location};
+}
+function updateRestockDraft(title) {
+ const location=restockCurrentLocation(),old=restockDrafts.get(location);
+ if(old?.title===title)return old;
+ const next={title,error:''};
+ restockDrafts.set(location,next);
+ return next;
+}
+function submitRestockQuickAdd(form) {
+ if(page!=='Restock'||phase!=='ready'||!overlay.hidden||busy||sheetBusy)return;
+ const location=restockCurrentLocation(),draft=updateRestockDraft(form.elements.title.value);
+ try {
+  if(authRefreshing||sourceFresh.get('restock')===false||sourceFresh.get('restockTrips')===false)throw safeError('Wait for the shopping lists to finish syncing, then try again.');
+  if(resetState.active)throw safeError('Finish the reset before adding an item.');
+  const items=restockQuickItems(draft.title);
+  if(!items.length)throw safeError('Enter an item first.');
+  draft.error='';
+  restockBatchReview(location,items);
+ }catch(error){
+  draft.error=error.safe?error.message:friendlyError(error);
+  render();
+ }
+}
+function restockCategoryOptions(selected){
+ return RESTOCK_CATEGORIES.map(category=>`<option ${category===selected?'selected':''}>${esc(category)}</option>`).join('');
+}
+function restockBatchReview(location,items){
+ const single=items.length===1;
+ const names=new Set(restockItemsFor(data.restock,location).map(item=>restockNameKey(item.title)));
+ const rows=items.map((item,index)=>{
+  const key=restockNameKey(item.title),duplicate=names.has(key);
+  names.add(key);
+  return {id:backend.newRestockId(),index,...item,category:restockDraftInput(location,item.title).category,duplicate};
+ });
+ sheet(single?'Review item':'Review items',`<p class="quiet bulk-restock-destination">Add to ${esc(restockCurrentTrip()?.title||(location==='shopee'?'Shopee':'Existing items'))}</p>
+  ${single?'':`<div class="bulk-restock-controls">
+   <label class="bulk-restock-check bulk-restock-all"><input type="checkbox" data-restock-select-all> Select all</label>
+   <label class="ols-field">Category for selected items<select data-restock-batch-category><option value="">Choose category</option>${restockCategoryOptions('')}</select></label>
+   <span class="sr-only" data-restock-category-status role="status"></span>
+  </div>`}
+  <div class="bulk-restock-rows${single?' single-restock-review':''}">${rows.map(({index,title,quantity,category,duplicate})=>{
+   const item=field('Item','title-'+index,'text',title,'maxlength="160"');
+   const details=field('Quantity','quantity-'+index,'text',quantity,'maxlength="60"')+
+    `<label class="ols-field bulk-restock-category">Category<select name="category-${index}" ${single?'required':''}>${single?'<option value="" disabled selected>Choose category</option>':''}${restockCategoryOptions(single?'':category)}</select></label>`;
+   return `<fieldset class="bulk-restock-row"><legend class="sr-only">Item ${index+1}</legend>
+    ${single?'':`<label class="bulk-restock-check"><input type="checkbox" name="include-${index}" aria-label="Include item ${index+1}" ${duplicate?'':'checked'}></label>`}
+    ${item}${single?`<div class="single-restock-meta">${details}</div>`:details}
+    ${duplicate?'<p class="quiet">Matching item already in this list or batch.</p>':''}</fieldset>`;
+  }).join('')}</div>`,async values=>{
+  const entries=rows.filter(({index})=>single||values.has(`include-${index}`)).map(({id,index})=>({
+   id,input:{location,title:values.get(`title-${index}`),quantity:values.get(`quantity-${index}`),category:values.get(`category-${index}`)}
+  }));
+  if(!entries.length)throw safeError('Choose at least one item.');
+  const names=new Set(restockItemsFor(data.restock,location).filter(item=>!entries.some(entry=>entry.id===item.id)).map(item=>restockNameKey(item.title)));
+  for(const entry of entries){
+   const name=restockNameKey(entry.input.title);
+   if(names.has(name))throw safeError('“'+entry.input.title+'” is already in this list or batch. Rename it or uncheck that row.');
+   names.add(name);
+  }
+  const trip=data.restockTrips.find(record=>record.id===location);
+  const session=generation,owner=activeSheetId;
+  await backend.saveRestockBatch(entries,location,trip?.itemsRevision??0);
+  if(session===generation&&owner===activeSheetId){
+   restockDrafts.delete(location);restockQuery='';restockTab='needed';
+   for(const {input} of entries){
+    const categoryKey=`restock:${location}:needed:${input.category}`;
+    const group=Array.from(main.querySelectorAll('details[data-group]')).find(details=>details.dataset.group===categoryKey);
+    if(group)group.open=true;
+    closingGroups.set(categoryKey,true);
+   }
+  }
+  return {toastText:`${entries.length} ${entries.length===1?'item':'items'} added.`,afterClose:render};
+ });
+ const form=overlay.querySelector('#sheet-form');
+ if(!form)return;
+ const submit=form.querySelector('[type=submit]');
+ if(single){submit.textContent='Add item';return;}
+ const selectAll=form.querySelector('[data-restock-select-all]');
+ const bulkCategory=form.querySelector('[data-restock-batch-category]');
+ const status=form.querySelector('[data-restock-category-status]');
+ const controls=rows.map(({index})=>({include:form.elements.namedItem(`include-${index}`),category:form.elements.namedItem(`category-${index}`)}));
+ const selected=()=>controls.filter(({include})=>include.checked);
+ const refresh=()=>{
+  const count=selected().length;
+  selectAll.checked=count===controls.length;
+  selectAll.indeterminate=count>0&&count<controls.length;
+  bulkCategory.disabled=count===0;
+  submit.textContent=count?`Add ${count} ${count===1?'item':'items'}`:'Add items';
+  submit.disabled=count===0;
+ };
+ selectAll.addEventListener('change',()=>{
+  for(const {include} of controls)include.checked=selectAll.checked;
+ });
+ bulkCategory.addEventListener('change',()=>{
+  if(!bulkCategory.value)return;
+  const included=selected(),category=bulkCategory.value;
+  for(const control of included)control.category.value=category;
+  status.textContent=`${category} applied to ${included.length} ${included.length===1?'item':'items'}.`;
+  bulkCategory.value='';
+ });
+ form.addEventListener('change',refresh);
+ refresh();
+ sheetBaseline=formFingerprint(form);
+}
+function restockQuickForm(location) {
+ const draft=restockDrafts.get(location),disabled=resetState.active;
+ return `<form class="restock-quick-form" data-restock-quick-form>
+  <div class="restock-quick-line"><textarea id="restock-quick-title" name="title" rows="1" maxlength="2600" aria-label="Quick add item" placeholder="Add an item or paste a list" enterkeyhint="done" autocomplete="off" aria-describedby="restock-quick-error" ${draft?.error?'aria-invalid="true"':''} ${disabled?'readonly':''}>${esc(draft?.title||'')}</textarea>
+   <button class="ols-primary" type="submit" ${disabled?'disabled':''}>Add</button>
+  </div>
+  <p id="restock-quick-error" class="restock-quick-error" role="alert" ${draft?.error?'':'hidden'}>${esc(draft?.error||'')}</p>
+  <button class="ols-text-btn restock-add-details" data-action="restock-add-details" type="button" ${disabled?'disabled':''}>Add with details</button>
+ </form>`;
+}
+function groceryChart(){
+ const months=groceryHistory(data.restockTrips),latest=months.at(-1),selected=months.find(month=>month.month===groceryMonth)||latest,cap=Math.max(1,...months.map(month=>month.total));
+ const label=month=>monthInfo(month+'-01').label,short=month=>new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'}).format(new Date(month+'-01T00:00Z'));
+ return `<details class="ols-panel ols-group grocery-chart" data-group="restock:groceries" ${closingGroups.get('restock:groceries')?'open':''}><summary><span class="grocery-chart-summary"><span class="ols-icon-tile">${icon('basket')}</span><span><b>Groceries by month</b><small>${esc(label(selected.month))}</small></span></span><span><strong>${esc(money(selected.total))}</strong>${icon('down')}</span></summary>
+  <div class="grocery-chart-bars" role="group" aria-label="Select a payment month">${months.map(month=>`<button type="button" data-grocery-month="${month.month}" aria-pressed="${month===selected}" aria-label="${esc(label(month.month)+' · '+money(month.total))}"><span class="grocery-chart-track" aria-hidden="true"><span class="grocery-bar-credit" style="--grocery-height:${100*month.credit/cap}%"></span><span class="grocery-bar-cash" style="--grocery-height:${100*month.cash/cap}%"></span></span><span>${esc(short(month.month))}</span></button>`).join('')}</div>
+  <div class="grocery-chart-total"><h3>${esc(label(selected.month))}</h3><strong>${esc(money(selected.total))}</strong></div><dl class="grocery-legend"><div><dt><i class="grocery-bar-cash"></i>Cash</dt><dd>${esc(money(selected.cash))}</dd></div><div><dt><i class="grocery-bar-credit"></i>Credit card</dt><dd>${esc(money(selected.credit))}</dd></div></dl>
+  ${selected.trips.length?`<div class="grocery-month-trips">${selected.trips.map(trip=>`<button type="button" data-restock-trip="${esc(trip.id)}"><span><b>${esc(trip.title)}</b><small>${esc(dateText(trip.groceryPayment.date))} · ${groceryMethods[trip.groceryPayment.method]}</small></span><strong>${esc(money(trip.groceryPayment.amountSen))} ${icon('right')}</strong></button>`).join('')}</div>`:'<p class="quiet">No trip totals for this month.</p>'}<p class="quiet">Trip totals are grouped by the date paid.</p></details>`;
+}
+function groceryTripTotal(trip){const payment=trip.groceryPayment;return payment?`<div class="grocery-trip-total"><span>Trip total</span><strong>${esc(money(payment.amountSen))}</strong><small>${groceryMethods[payment.method]} · ${esc(dateText(payment.date))}</small><button class="ols-text-btn" data-action="record-grocery-total">Edit total</button></div>`:`<div class="grocery-trip-total"><span>No total recorded yet</span><button class="ols-text-btn" data-action="record-grocery-total">Add total</button></div>`;}
+function groceryPaymentForm(finishing=false){
+ const trip=restockCurrentTrip();if(!trip||trip.removed||(finishing&&trip.archived))return;
+ const gen=generation,remaining=finishing?restockItemsFor(data.restock,trip.id).filter(item=>!item.bought).length:0,existing=trip.groceryPayment,today=dayKey(),newExpenseId=backend.newExpenseId(),previous=groceryExpenseEffect(data,trip),method=existing?.method||'cash';let matches=[];
+ sheet(finishing?'Finish trip':existing?'Edit trip total':'Record trip total',`<p class="grocery-sheet-trip">${esc(trip.title)}</p><label class="ols-field">Payment method<select name="method">${Object.entries(groceryMethods).map(([id,label])=>`<option value="${id}" ${id===method?'selected':''}>${label}</option>`).join('')}</select></label><div data-grocery-charge>${field('Total paid (RM)','amount','text',existing?.amountSen?(existing.amountSen/100).toFixed(2):'','required inputmode="decimal" maxlength="10" placeholder="e.g. 120.00"')}</div><div class="ols-grid2 form-date-pair">${field('Date paid','date','date',existing?.date||today,`required min="1900-01-01" max="${today}"`)}<label class="ols-field" data-grocery-payer>Who paid?<select name="paidBy">${data.profiles.map(profile=>`<option value="${esc(profile.id)}" ${profile.id===(existing?.paidBy||user.uid)?'selected':''}>${esc(profile.name)}</option>`).join('')}</select></label></div><p class="ols-note" data-grocery-effect role="status"></p><div data-grocery-expense hidden><label class="ols-field">Expense<select name="expenseId"></select></label><label class="checkbox-label" data-grocery-separate hidden><input name="separate" type="checkbox"> This is a separate purchase</label></div><label class="checkbox-label" data-grocery-keep hidden><input type="checkbox" name="keep"> Keep the existing Expense in Finance</label>${remaining?`<p class="quiet">${remaining} item${remaining===1?' stays':'s stay'} in Needed in the past trip.</p>`:''}`,async form=>{
+  const input=Object.fromEntries(form),target=matches.find(({expense})=>form.get('expenseId')===expense.id),request={input,newExpenseId,linkId:target?.expense.id,linkRevision:target?.expense.revision,keepPreviousExpense:form.has('keep'),approvedMatches:form.has('separate')?matches.map(({expense})=>expense.id):[]};
+  const token=finishing?await backend.finishGroceryTrip(trip.id,trip.revision,trip.itemsRevision??0,request):await backend.saveGroceryPayment(trip.id,trip.revision,request);
+  if(finishing&&gen===generation){showRestockTrips('past');}
+  return {toastText:finishing?'Trip saved in Past trips.':input.method==='cash'?'Trip total and Expense saved.':'Trip total saved.',undo:{kind:'grocery-payment',token}};
+ });
+ const form=overlay.querySelector('#sheet-form');if(!form?.querySelector('[data-grocery-effect]'))return;const submit=form.querySelector('[type="submit"]'),effect=form.querySelector('[data-grocery-effect]'),expenseBox=form.querySelector('[data-grocery-expense]'),keep=form.querySelector('[data-grocery-keep]'),separate=form.querySelector('[data-grocery-separate]'),charge=form.querySelector('[data-grocery-charge]'),payer=form.querySelector('[data-grocery-payer]');
+ const sync=()=>{const cash=form.elements.method.value==='cash',none=form.elements.method.value==='none';charge.hidden=form.elements.amount.disabled=none;payer.hidden=form.elements.paidBy.disabled=none;form.elements.date.closest('label').firstChild.textContent=none?'Trip date':'Date paid';const selected=form.elements.expenseId.value;let fields;try{fields=groceryFields(trip,Object.fromEntries(new FormData(form)));}catch{}matches=cash&&fields?groceryMatches(data,trip,fields):[];const choices=matches.filter(({expense,available})=>available||expense.id===previous.expense?.id);form.elements.expenseId.innerHTML=(previous.expense&&!previous.canReplace?'<option value="">Choose a matching Expense</option>':`<option value="">${previous.canReplace?'Update the current Expense':'Create a Food expense'}</option>`)+choices.map(({expense})=>`<option value="${esc(expense.id)}">${esc(expense.title+' · '+money(expense.amountSen))}</option>`).join('');form.elements.expenseId.value=choices.some(({expense})=>expense.id===selected)?selected:(!previous.canReplace&&choices.some(({expense})=>expense.id===previous.expense?.id)?previous.expense.id:'');expenseBox.hidden=!cash||(!matches.length&&!previous.expense);form.elements.expenseId.disabled=!cash;const selectedExpense=form.elements.expenseId.value,detaches=previous.expense&&(!cash||(selectedExpense&&selectedExpense!==previous.expense.id));keep.hidden=!detaches||previous.canReplace;form.elements.keep.disabled=keep.hidden;form.elements.keep.required=!keep.hidden;const samePayment=previous.canReplace&&matches.some(({expense})=>expense.id===previous.expense.id);separate.hidden=!cash||!!selectedExpense||samePayment||!matches.some(({expense})=>expense.id!==previous.expense?.id);form.elements.separate.disabled=separate.hidden;effect.textContent=(none?'This trip will be recorded as RM0.00.':cash?(previous.expense&&!previous.canReplace?'Choose the saved Expense that matches this total, date and payer.':'Cash is included in Expenses. Link a matching entry if you already recorded it.'):'Credit card is tracked here. Record the statement in Bills when it’s due.')+(detaches?(previous.canReplace?' The Expense created from this trip will move to Removed.':' The existing Expense will stay in Finance.'):'' );};
+ form.addEventListener('input',event=>{if(['amount','date','paidBy','method','expenseId'].includes(event.target.name)){form.elements.separate.checked=false;form.elements.keep.checked=false;sync();}});sync();sheetBaseline=formFingerprint(form);submit.textContent=finishing?'Save & finish':'Save total';
+}
+async function undoGroceryTotal(){const action=toastAction;if(action?.kind!=='grocery-payment'||busy||sheetBusy)return;const gen=generation;busy=true;try{await backend.undoGroceryPayment(action.token);if(generation===gen){if(action.token.previousArchive&&page==='Restock')showRestockTrips('active');toast(action.token.previousArchive?'Trip reopened. Previous total restored.':'Trip total restored.');}}catch(error){if(generation===gen)toast(friendlyError(error));}finally{if(generation===gen){busy=false;appUpdater?.refresh();}}}
+function restockPage() {
  const active=activeRestockTrips(data.restockTrips),legacy=restockItemsFor(data.restock,'existing');
  if(restockScreen==='kitchen'||restockScreen==='overview'){
-  const past=data.restockTrips.filter(t=>!t.removed&&t.archived&&restockTripMatch(t,restockQuery)).sort((a,b)=>b.date.localeCompare(a.date));
-  const shown=active.filter(t=>restockTripMatch(t,restockQuery));
-  const key='restock:past',open=restockQuery.trim()||closingGroups.get(key);
-  return restockHeader('Restock','kitchen')+
-   (shown.length?`<div class="journal-section-title"><h2>Active trips</h2></div><div class="journal-rows">${shown.map(restockCard).join('')}</div>`:
-    `<p class="journal-empty">${restockQuery?'No matching active trips.':'No active trip. Create a list for your next shop.'}</p>`)+
-   restockSearch('Search our trips')+
-   `${legacy.length?`<button class="journal-link-row" data-restock-screen="existing">${icon('basket')}<span><b>Existing items</b>${meta(`${legacy.filter(i=>!i.bought).length} needed`)}</span>${icon('right')}</button>`:''}
-    <details class="ols-group journal-group" data-group="${key}" ${open?'open':''}><summary><h3>Past trips</h3><span>${past.length} ${icon('down')}</span></summary><div class="journal-rows">${past.length?past.map(restockCard).join(''):'<p class="journal-empty">No finished trips yet.</p>'}</div></details>
-    <div class="journal-list-actions"><button class="ols-text-btn" data-restock-screen="shortcuts">Shortcuts</button><button class="ols-text-btn" data-restock-screen="removed">Removed items &amp; trips</button></div>`;
+  const past=restockTripsTab==='past';
+  const trips=past?data.restockTrips.filter(t=>t.archived&&!t.removed).sort((a,b)=>b.date.localeCompare(a.date)):active;
+  const shown=trips.filter(t=>restockTripMatch(t,restockQuery));
+  return restockHeader('Restock')+groceryChart()+
+   `<div class="journal-tabs restock-trips-tabs" role="group" aria-label="Trip status">
+    <button data-restock-trips-tab="active" aria-pressed="${!past}">Active trips</button>
+    <button data-restock-trips-tab="past" aria-pressed="${past}">Past trips</button>
+   </div>${restockSearch('Search our trips')}
+   ${shown.length?`<div class="journal-rows">${shown.map(restockCard).join('')}</div>`:`<p class="journal-empty">${restockQuery.trim()?'No matching trips.':past?'No past trips yet.':'No active trips yet.'}</p>`}
+   ${!past&&legacy.length?`<button class="journal-link-row" data-restock-screen="existing">${icon('basket')}<span><b>Existing items</b>${meta(`${legacy.filter(i=>!i.bought).length} needed`)}</span>${icon('right')}</button>`:'' }`;
  }
  if(restockScreen==='removed')return restockRemovedPage();
  if(restockScreen==='shortcuts')return restockShortcutsPage();
- const t=restockScreen==='trip'?restockCurrentTrip():null;
- if(restockScreen==='trip'&&(!t||t.removed))return restockHeader('Restock')+
-  '<p class="journal-empty">This trip is unavailable.</p><button class="ols-primary" data-restock-screen="overview">Open an active list</button><button class="ols-text-btn" data-restock-screen="removed">Removed items &amp; trips</button>';
+ const trip=restockScreen==='trip'?restockCurrentTrip():null;
+ if(restockScreen==='trip'&&(!trip||trip.removed))return restockHeader('Restock')+
+  '<p class="journal-empty">This trip is unavailable.</p><button class="ols-primary" data-restock-screen="overview">Open an active list</button>';
  const location=restockCurrentLocation(),items=restockItemsFor(data.restock,location),shopee=location==='shopee';
- const removedLink='<button class="ols-text-btn" data-restock-screen="removed">Removed</button>';
- const hasRemovedShopee=shopee&&data.restock.some(i=>i.removed&&restockLocation(i)==='shopee');
- if(shopee&&!items.length){
-  return restockHeader('Restock','shopee')+'<p class="journal-empty">No Shopee items yet.</p>'+(hasRemovedShopee?removedLink:'');
- }
- const groups=restockGroups(items,restockTab,restockQuery),other=restockTab==='needed'?'bought':'needed';
- const otherCount=items.filter(i=>!!i.bought===(other==='bought')&&restockMatch(i,restockQuery)).length;
- const shortcuts=data.restockShortcuts.filter(s=>!s.removed),visible=restockShortcutsExpanded?shortcuts:shortcuts.slice(0,4);
- const title=t?.title||'Existing items';
- const stats=t?meta(dateText(t.date),t.place,t.archived?'Past trip':''):meta('Earlier shopping list');
- const rows=groups.map(({category,items:records})=>{
-  const key=`restock:${location}:${restockTab}:${category}`;
-  const open=restockQuery.trim()||!closingGroups.has(key)||closingGroups.get(key);
-  return `<details class="ols-group journal-group" data-group="${esc(key)}" ${open?'open':''}><summary><h3>${esc(category)}</h3><span>${records.length} ${icon('down')}</span></summary><div class="journal-rows">${records.map(restockRow).join('')}</div></details>`;
+ const needed=restockGroups(items,'needed',restockQuery),bought=restockGroups(items,'bought',restockQuery);
+ const count=groups=>groups.reduce((sum,group)=>sum+group.items.length,0);
+ const boughtKey=`restock:${location}:bought`,searchKey=`restock:${location}:search`;
+ const boughtOpen=(restockQuery.trim()&&bought.length)||(closingGroups.get(boughtKey)??restockTab==='bought');
+ const searchOpen=restockQuery.trim()||closingGroups.get(searchKey);
+ const shortcuts=data.restockShortcuts.filter(item=>!item.removed);
+ const visible=restockShortcutsExpanded?shortcuts:shortcuts.slice(0,4);
+ const neededRows=needed.map(({category,items:records})=>{
+  const key=`restock:${location}:needed:${category}`;
+  const open=restockQuery.trim()||closingGroups.get(key)!==false;
+  return `<details class="ols-panel ols-group journal-list-group" data-group="${esc(key)}" ${open?'open':''}><summary><h3>${esc(category)}</h3><span>${records.length} ${icon('down')}</span></summary><div class="journal-rows">${records.map(restockRow).join('')}</div></details>`;
  }).join('');
  return restockHeader('Restock',shopee?'shopee':'kitchen')+
-  `${shopee?'':`<div class="journal-trip"><div><h2>${esc(title)}</h2>${stats}</div><button class="ols-text-btn" data-restock-screen="kitchen">Trips ${icon('right')}</button></div>`}
-   ${t?.archived?'<button class="ols-text-btn" data-action="reopen-restock-trip">Reopen trip</button>':''}
-   <div class="journal-tabs" aria-label="Shopping status">${['needed','bought'].map(tab=>`<button data-restock-tab="${tab}" aria-pressed="${restockTab===tab}">${tab==='needed'?'Needed':'Bought'} ${items.filter(i=>!!i.bought===(tab==='bought')).length}</button>`).join('')}</div>
-   ${restockSearch(location==='shopee'?'Search our Shopee list':'Search this list')}
-   ${rows||`<p class="journal-empty">${restockQuery?'No matches here.':restockTab==='bought'?'Nothing bought yet.':t?.archived?'No unbought items.':items.length?'Nothing needed here.':'Add the first item to this list.'}</p>`}
-   ${restockQuery&&otherCount?`<button class="ols-text-btn" data-restock-tab="${other}">${otherCount} matches in ${other==='bought'?'Bought':'Needed'}</button>`:''}
-   ${t&&!t.archived?`<div class="journal-section-title"><h2>Shortcuts</h2><button class="ols-text-btn" data-restock-screen="shortcuts">Manage</button></div>
-    <div class="restock-shortcut-chips">${visible.map(s=>`<button data-restock-shortcut-add="${esc(s.id)}">+ ${esc(s.title)}</button>`).join('')||'<span class="ols-note">No shortcuts yet.</span>'}</div>
-    ${shortcuts.length>4?`<button class="ols-text-btn" data-action="expand-restock-shortcuts">${restockShortcutsExpanded?'Show less':`Show all ${shortcuts.length}`}</button>`:''}`:''}
-   <div class="journal-list-actions">
-    ${t&&!t.archived?'<button class="ols-text-btn" data-action="edit-restock-trip">Edit trip</button><button class="ols-text-btn" data-action="finish-restock-trip">Finish trip</button>':''}
-    ${!t?.archived&&items.length?'<button class="ols-text-btn" data-action="select-restock">Select items</button>':''}
-    ${t?`<button class="ols-text-btn" data-restock-remove="${esc(t.id)}" data-kind="trip">Remove trip</button>`:''}
-    ${!shopee||hasRemovedShopee?removedLink:''}
-   </div>`;
+  `${shopee?'':`<div class="journal-trip restock-trip-context${trip?' restock-trip-heading':''}">
+   <div><h2>${esc(trip?.title||'Existing items')}</h2>${trip?meta(dateText(trip.date),trip.place,trip.archived?'Past trip':''):''}</div>${trip?groceryTripTotal(trip):''}
+  </div>`}
+  ${trip?.archived?`<div class="restock-past-actions">
+   ${items.some(item=>!item.bought)?'<button class="ols-primary" data-action="copy-restock-remaining">Copy remaining items</button>':''}
+   <button class="ols-secondary" data-action="reopen-restock-trip">Reopen trip</button>
+  </div>`:shopee?'':restockQuickForm(location)}
+  ${trip&&!trip.archived&&shortcuts.length?`<div class="restock-shortcut-chips restock-compact-shortcuts" aria-label="Shopping shortcuts">${visible.map(item=>`<button data-restock-shortcut-add="${esc(item.id)}">+ ${esc(item.title)}</button>`).join('')}${shortcuts.length>4?`<button class="ols-text-btn" data-action="expand-restock-shortcuts">${restockShortcutsExpanded?'Show less':`Show all ${shortcuts.length}`}</button>`:''}</div>`:''}
+  ${items.length?`<details class="restock-search-fold" data-group="${esc(searchKey)}" ${searchOpen?'open':''}><summary>${icon('search')}<span>Search list</span>${icon('down')}</summary>${restockSearch(shopee?'Search our Shopee list':'Search this list')}</details>`:''}
+  <div class="journal-section-title restock-needed-title"><h2>Needed</h2><span>${count(needed)}</span></div>
+  ${neededRows||`<p class="journal-empty">${restockQuery?'No matching needed items.':items.length||trip?.archived?'Nothing needed.':shopee?'No Shopee items yet.':'Add your first item above.'}</p>`}
+  <details class="ols-panel ols-group journal-list-group restock-bought" data-group="${esc(boughtKey)}" ${boughtOpen?'open':''}><summary><h3>Bought</h3><span>${count(bought)} ${icon('down')}</span></summary>
+   <div class="journal-rows">${bought.length?sortedRestock(bought.flatMap(group=>group.items)).map(restockRow).join(''):`<p class="journal-empty">${restockQuery?'No matching purchases.':'Nothing bought yet.'}</p>`}</div>
+  </details>
+  ${trip&&!trip.archived?`<button class="ols-secondary restock-finish" data-action="finish-restock-trip">${icon('check')} Finish trip</button>`:''}`;
 }
 function restockRow(item){
- const location=restockLocation(item),t=data.restockTrips.find(t=>t.id===location),locked=t?.archived||page!=='Restock';let link;try{link=shopLinkInfo(item.link);}catch{}
- return `<div class="ols-row restock-row">${locked?`<span class="ols-icon-tile">${icon(item.bought?'check':'basket')}</span>`:`<button class="ols-check ${item.bought?'done':''}" data-restock-mark="${esc(item.id)}" data-value="${!item.bought}" data-revision="${item.revision}" aria-label="${item.bought?'Undo purchase of':'Mark bought:'} ${esc(item.title)}" aria-pressed="${!!item.bought}"><span class="ols-check-circle">${item.bought?icon('check'):''}</span></button>`}<div class="ols-row-content"><button class="row-open" data-restock-open="${esc(item.id)}" aria-label="${locked?'View':'Edit'} ${esc(item.title)}"><b>${esc(item.title)}</b>${meta(item.quantity,item.bought?'Bought':'Needed')}${item.note?`<p class="restock-note">${esc(item.note)}</p>`:''}${item.bought?meta(item.boughtName||profileName(item.boughtBy),timeText(item.boughtAt)):''}${page!=='Restock'?meta(t?.title||(location==='shopee'?'Shopee':'Existing items'),t?.archived?'Past trip':''):''}</button>${link?`<a class="shop-link" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${icon('arrow')} ${esc(link.site)}</a>`:''}${item.bought&&page==='Restock'&&location!=='shopee'&&!t?.archived?`<button class="ols-text-btn" data-buy-again="${esc(item.id)}">Buy again</button>`:''}${item.bought&&page==='Restock'&&t?`<button class="ols-text-btn" data-restock-copy="${esc(item.id)}">Add to another trip</button>`:''}</div></div>`;
+ const location=restockLocation(item),shopee=location==='shopee',t=data.restockTrips.find(t=>t.id===location),locked=t?.archived||page!=='Restock';
+ let link,isShopeeLink;try{link=shopLinkInfo(item.link);isShopeeLink=shopee&&link&&shopeeLink(link.href);}catch{}
+ const expense=item.bought&&item.purchaseExpenseId&&data.expenses.find(e=>e.id===item.purchaseExpenseId);
+ const row=`<div class="ols-row restock-row">${locked?`<span class="ols-icon-tile">${icon(item.bought?'check':'basket')}</span>`:`<button class="ols-check ${item.bought?'done':''}" data-restock-mark="${esc(item.id)}" data-swipe-tap data-value="${!item.bought}" data-revision="${item.revision}" aria-label="${item.bought?'Undo purchase of':'Mark bought:'} ${esc(item.title)}" aria-pressed="${!!item.bought}"><span class="ols-check-circle">${item.bought?icon('check'):''}</span></button>`}<div class="ols-row-content"><button class="row-open" data-swipe-tap data-restock-open="${esc(item.id)}" aria-label="${locked?'View':'Edit'} ${esc(item.title)}"><b>${esc(item.title)}</b>${meta(item.quantity,item.bought?'Bought':'Needed')}${item.note?`<p class="restock-note">${esc(item.note)}</p>`:''}${item.bought?meta(item.boughtName||profileName(item.boughtBy),timeText(item.boughtAt)):''}${page!=='Restock'?meta(t?.title||(shopee?'Shopee':'Existing items'),t?.archived?'Past trip':''):''}</button>
+ <div class="shopee-purchase-actions">${link?`<a class="shop-link" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${icon('arrow')} ${isShopeeLink?'Open in Shopee':esc(link.site)}</a>`:''}${expense&&page==='Restock'?`<button class="ols-text-btn" data-expense="${esc(expense.id)}">${expense.removed?'View removed expense':`View expense · ${esc(money(expense.amountSen))}`}</button>`:''}</div>
+ ${item.bought&&page==='Restock'&&!t?.archived&&!shopee?`<button class="ols-text-btn" data-buy-again="${esc(item.id)}">Buy again</button>`:''}${item.bought&&page==='Restock'&&t?`<button class="ols-text-btn" data-restock-copy="${esc(item.id)}">Add to another trip</button>`:''}</div></div>`;
+ return locked?row:swipeListRow(row,item.title,`data-restock-remove="${esc(item.id)}" data-kind="item"`,{restock:true,checked:item.bought});
 }
 function restockShortcutsPage(){
  const list=data.restockShortcuts.filter(s=>restockMatch(s,restockQuery));
@@ -855,15 +1060,19 @@ function restockTripForm(edit=false){
  const submit=overlay.querySelector('[type=submit]');if(submit&&!edit)submit.textContent='Create trip';
 }
 function restockFinish(archived){
- const t=restockCurrentTrip();if(!t)return;const left=restockItemsFor(data.restock,t.id).filter(i=>!i.bought).length,gen=generation;
+ const t=restockCurrentTrip();if(!t)return;if(archived){groceryPaymentForm(true);return;}const left=restockItemsFor(data.restock,t.id).filter(i=>!i.bought).length,gen=generation;
  sheet(archived?'Finish this trip?':'Reopen this trip?',`<h3>${esc(t.title)}</h3><p class="list-note">${archived?(left?`${left} item${left===1?' is':'s are'} still Needed. They will stay unbought in this trip’s history.`:'All items are bought. This list is ready for Past trips.'):'This trip will return to Active trips. Its items and purchase details stay unchanged.'}</p><p class="quiet">${archived?'You can reopen this trip anytime.':''}</p>`,async()=>{
   await backend.setRestockTripArchived(t.id,archived,t.revision,t.itemsRevision||0);
-  if(gen===generation){if(archived){restockScreen='kitchen';restockTripId=null;restockQuery='';closingGroups.set('restock:past',true);}else{rememberRestockTrip({...t,archived:false});restockTab='needed';}render();}
+  if(gen===generation){
+   if(!archived)rememberRestockTrip({...t,archived:false});
+   restockScreen='overview';restockTripId=null;restockQuery='';restockTripsTab=archived?'past':'active';
+   render();main.scrollTop=0;
+  }
   return {toastText:archived?'Trip saved in Past trips.':'Trip reopened.'};
  });
  const submit=overlay.querySelector('[type=submit]');if(submit)submit.textContent=archived?'Move to Past trips':'Reopen trip';
 }
-function restockItemFields(original){return field('What do we need?','title','text',original.title||'','required maxlength="160" autocomplete="off"')+`<label class="ols-field">Category<select name="category">${RESTOCK_CATEGORIES.map(c=>`<option ${c===original.category?'selected':''}>${esc(c)}</option>`).join('')}</select></label>`+field('How much?','quantity','text',original.quantity||'1','required maxlength="60"')+`<label class="ols-field">A little note<textarea name="note" maxlength="2000">${esc(original.note||'')}</textarea></label>`+field('Shop link (optional)','link','url',original.link||'','maxlength="2048" placeholder="https://…" autocomplete="off"');}
+function restockItemFields(original){return field('What do we need?','title','text',original.title||'','required maxlength="160" autocomplete="off"')+`<label class="ols-field">Category<select name="category">${restockCategoryOptions(original.category)}</select></label>`+field('How much?','quantity','text',original.quantity||'1','required maxlength="60"')+`<label class="ols-field">A little note<textarea name="note" maxlength="2000">${esc(original.note||'')}</textarea></label>`+field('Shop link (optional)','link','url',original.link||'','maxlength="2048" placeholder="https://…" autocomplete="off"');}
 function restockShortcutForm(id){
  const s=data.restockShortcuts.find(x=>x.id===id);if(s?.removed){sheet('Removed shortcut',`<h3>${esc(s.title)}</h3>${meta(s.quantity,s.category)}<p class="quiet">Restoring makes this shortcut available for future trips.</p>${permanentButton('shortcut',s)}`,async()=>{await backend.setRestockShortcutRemoved(id,false,s.revision);return {toastText:'Shortcut restored.'};});const submit=overlay.querySelector('[type=submit]');if(submit)submit.textContent='Restore';return;}
  const recordId=s?.id||backend.newRestockShortcutId();
@@ -880,8 +1089,80 @@ function restockQuickAdd(suggestion){
  sheet('Already in this list',`<p class="list-note">Choose the item you mean. Nothing new has been added.</p>${matches.map(i=>`<div class="ols-panel restock-match-card"><b>${esc(i.title)}</b>${meta(i.quantity,i.bought?'Bought':'Needed')}<button class="ols-secondary" data-restock="${esc(i.id)}">Open item</button></div>`).join('')}`);
 }
 function openRestockItem(id){const i=data.restock.find(i=>i.id===id);if(!i)return;const loc=restockLocation(i);if(page!=='Restock'||restockCurrentLocation()!==loc||!['trip','existing','shopee'].includes(restockScreen)){restockVisit(loc==='existing'?'existing':loc==='shopee'?'shopee':'trip',loc==='existing'||loc==='shopee'?null:loc,i.bought?'bought':'needed');return;}restockForm(id);}
+function restockCopyRemaining(){
+ const source=restockCurrentTrip();
+ if(!source?.archived||source.removed)return;
+ const remaining=sortedRestock(restockItemsFor(data.restock,source.id).filter(item=>!item.bought));
+ if(!remaining.length)return;
+ const destinations=activeRestockTrips(data.restockTrips);
+ if(!destinations.length){
+  sheet('Copy remaining items','<p class="list-note">Create an active trip first, then return here to copy these items.</p>');
+  return;
+ }
+ const limit=20;
+ const candidates=remaining.map(item=>({id:backend.newRestockId(),item}));
+ let reviewedTarget=null;
+ sheet('Copy remaining items',`
+  <p class="list-note">From <strong>${esc(source.title)}</strong></p>
+  <label class="ols-field">Copy to <select name="destination" required>
+   <option value="">Choose an active trip</option>
+   ${destinations.map(trip=>`<option value="${esc(trip.id)}">${esc(trip.title)} · ${esc(dateText(trip.date))}</option>`).join('')}
+  </select></label>
+  <div id="restock-copy-list" class="restock-copy-list"></div>`,async values=>{
+  const target=activeRestockTrips(data.restockTrips).find(trip=>trip.id===values.get('destination'));
+  if(!target)throw safeError('This destination is no longer active. Close this review and choose another trip.');
+  if(reviewedTarget?.id!==target.id||(target.itemsRevision??0)!==reviewedTarget.itemsRevision){
+   throw safeError('This trip changed. Close this review and open it again.');
+  }
+  const selected=new Set(values.getAll('copy-item'));
+  const entries=candidates.filter(({id})=>selected.has(id)).map(({id,item})=>{
+   const {title,quantity,category,note,link}=item;
+   return {id,input:{title,quantity,category,note,link},sourceId:item.id,sourceRevision:item.revision};
+  });
+  if(!entries.length||entries.length>limit)throw safeError(`Select between 1 and ${limit} items to copy.`);
+  const gen=generation,owned=activeSheetId;
+  await backend.saveRestockBatch(entries,target.id,reviewedTarget.itemsRevision,source.id);
+  if(gen===generation&&activeSheetId===owned){
+   restockScreen='trip';restockTripId=target.id;restockTab='needed';restockTripsTab='active';restockQuery='';restockShortcutsExpanded=false;
+   rememberRestockTrip(target);
+   entries.forEach(({input})=>closingGroups.delete(`restock:${target.id}:needed:${input.category}`));
+   render();main.scrollTop=0;
+  }
+  return {toastText:entries.length===1?'1 item copied.':`${entries.length} items copied.`};
+ });
+ const form=overlay.querySelector('#sheet-form'),list=form?.querySelector('#restock-copy-list');
+ if(!list)return;
+ const destination=form.elements.destination,submit=form.querySelector('[type="submit"]');
+ function updateSelection(){
+  const count=list.querySelectorAll('input:checked').length;
+  submit.disabled=!count||count>limit;
+  submit.textContent=count?`Copy ${count} item${count===1?'':'s'}`:'Copy items';
+  const feedback=list.querySelector('[role="status"]');
+  if(feedback)feedback.textContent=count>limit?`Select up to ${limit} items at a time.`:'';
+  sheetBaseline=formFingerprint(form);
+ }
+ function reviewDestination(){
+  const target=activeRestockTrips(data.restockTrips).find(trip=>trip.id===destination.value);
+  reviewedTarget=target?{id:target.id,itemsRevision:target.itemsRevision??0}:null;
+  const names=new Set(restockItemsFor(data.restock,target?.id).map(item=>restockNameKey(item.title)));
+  const selectedNames=new Set();
+  let selectedCount=0;
+  list.innerHTML=target?`<p class="list-note">Select the items to copy${candidates.length>limit?` (up to ${limit} at a time)`:''}.</p>
+   ${candidates.map(({id,item})=>{
+    const name=restockNameKey(item.title),exists=names.has(name);
+    const checked=!exists&&!selectedNames.has(name)&&selectedCount<limit;
+    if(checked){selectedNames.add(name);selectedCount++;}
+    return `<label class="cleanup-selection"><input type="checkbox" name="copy-item" value="${esc(id)}" ${exists?'disabled':checked?'checked':''}>
+     <span><b>${esc(item.title)}</b>${meta(item.quantity,item.category,exists?'Already in trip':'')}</span></label>`;
+   }).join('')}<p class="list-note" role="status"></p>`:destination.value?'<p class="list-note">This destination is no longer active. Choose another trip.</p>':'';
+  updateSelection();
+ }
+ destination.addEventListener('change',reviewDestination);
+ list.addEventListener('change',updateSelection);
+ reviewDestination();
+}
 function restockCopyChooser(id){const i=data.restock.find(i=>i.id===id);if(!i)return;const trips=activeRestockTrips(data.restockTrips).filter(t=>t.id!==restockLocation(i));sheet('Which trip is it for?',`<p class="list-note">${esc(i.title)} will be added as a new item. The earlier purchase stays unchanged.</p>${trips.map(t=>`<button class="ols-panel restock-trip-card" data-restock-copy-to="${esc(t.id)}" data-source="${esc(id)}"><span><b>${esc(t.title)}</b>${meta(dateText(t.date),t.place)}</span>${icon('right')}</button>`).join('')}${!trips.length?'<p class="quiet">Create another trip in Kitchen & Dry first, then return to this item.</p>':''}`);}
-function restockForm(id,suggestion,buyAgain=false,separate=false,copyTo=null){
+function restockForm(id,suggestion,buyAgain=false,separate=false,copyTo=null,quickDraft=null){
  if(phase!=='ready')return;const item=id?data.restock.find(i=>i.id===id):null;if(id&&(!item||item.removed)){toast('Open this item in Removed first.');return;}
  const location=copyTo||(item?restockLocation(item):restockCurrentLocation()),parent=data.restockTrips.find(t=>t.id===location);
  if(parent?.removed){toast('Restore this trip first.');return;}
@@ -896,6 +1177,7 @@ function restockForm(id,suggestion,buyAgain=false,separate=false,copyTo=null){
   try{validateRestock(input);}catch(e){throw safeError(e.message);}
   if(!item||copyTo){if(sourceFresh.get('restock')===false||sourceFresh.get('restockTrips')===false)throw safeError('Wait for the shopping lists to finish syncing, then try again.');if(restockMatches(restockItemsFor(data.restock,input.location),input,recordId).length&&!form.has('separate')){refreshMatches();throw safeError('This item already exists in this list. Cancel to open it, or choose Save as a separate item for a different size or brand.');}}
   if(copyTo)await backend.copyRestock(recordId,item.id,input,item.revision);else if(buyAgain)await backend.buyRestockAgain(recordId,input,revision);else await backend.saveRestock(recordId,input,revision);
+  if(gen===generation&&quickDraft&&restockDrafts.get(location)===quickDraft)restockDrafts.delete(location);
   if(gen===generation&&page==='Restock'){restockScreen=input.location==='existing'?'existing':input.location==='shopee'?'shopee':'trip';restockTripId=restockScreen==='trip'?input.location:null;if(restockScreen==='trip')rememberRestockTrip(restockCurrentTrip());if(!item||buyAgain||copyTo)restockTab='needed';restockQuery='';render();}
   return {toastText:copyTo?'Added to the trip. Earlier purchase kept.':buyAgain?'Back in Needed.':'Item saved.'};
  });
@@ -1199,7 +1481,7 @@ function notesPage(){
  }
  const list=visibleNotes(),active=list.filter(n=>!n.removed),pinned=active.filter(n=>n.pinned),other=active.filter(n=>!n.pinned),removed=list.filter(n=>n.removed);
  const narrowed=!!noteQuery.trim()||noteType!=='all',card=n=>noteCard(n,noteMatch(n,data.noteItems,noteQuery));
- return plannerHeading('Notes')+`<label class="ols-search list-search">${icon('search')}<input id="notes-search" type="search" placeholder="Search our notes" aria-label="Search our notes" maxlength="160" value="${esc(noteQuery)}" autocomplete="off"></label><div class="ols-pills" aria-label="Note type">${[['all','All'],['text','Text'],['checklist','Checklists']].map(([v,n])=>`<button id="notes-type-${v}" data-note-type="${v}" class="${noteType===v?'active':''}" aria-pressed="${noteType===v}">${n}</button>`).join('')}</div><div data-page-swipe="planner">`+(!list.length&&narrowed?'<div class="ols-panel empty-card"><p class="ols-note">No matching notes.</p><button class="ols-text-btn" data-action="clear-note-search">Clear search & filters</button></div>':!data.notes.some(n=>!n.removed)&&!narrowed?`<div class="ols-panel empty-card">${icon('note')}<h3>No notes yet</h3></div>`:'')+noteGroup('Pinned','notes-pinned',pinned,card,true)+noteGroup('All other notes','notes-other',other,card,true)+noteGroup('Removed notes','notes-removed',removed,card)+'</div>';
+ return heading('Planner')+`<label class="ols-search list-search">${icon('search')}<input id="notes-search" type="search" placeholder="Search our notes" aria-label="Search our notes" maxlength="160" value="${esc(noteQuery)}" autocomplete="off"></label><div class="ols-pills" aria-label="Note type">${[['all','All'],['text','Text'],['checklist','Checklists']].map(([v,n])=>`<button id="notes-type-${v}" data-note-type="${v}" class="${noteType===v?'active':''}" aria-pressed="${noteType===v}">${n}</button>`).join('')}</div><div class="planner-list">`+(!list.length&&narrowed?'<div class="ols-panel empty-card"><p class="ols-note">No matching notes.</p><button class="ols-text-btn" data-action="clear-note-search">Clear search & filters</button></div>':!data.notes.some(n=>!n.removed)&&!narrowed?`<div class="ols-panel empty-card">${icon('note')}<h3>No notes yet</h3></div>`:'')+noteGroup('Pinned','notes-pinned',pinned,card,true)+noteGroup('All other notes','notes-other',other,card,true)+noteGroup('Removed notes','notes-removed',removed,card)+'</div>';
 }
 function memoryCard(m){return `<button class="ols-panel memory-card" data-memory="${esc(m.id)}" aria-label="Open memory ${esc(m.caption||dateText(m.date))}">${photoMarkup(m.photo,m.caption||'Our memory','memory-thumb')}<span class="memory-card-copy"><b>${esc(m.caption||'A little moment')}</b>${meta(dateText(m.date),m.removed?'Removed':'')}</span></button>`;}
 function albumRow(a){const count=data.memories.filter(m=>m.albumId===a.id&&!m.removed).length;return `<button class="ols-panel ols-menu album-row" data-album="${esc(a.id)}"><span class="ols-icon-tile">${icon('images')}</span><span><b>${esc(a.name)}</b>${meta(`${count} ${count===1?'memory':'memories'}`,a.removed?'Removed album':'',a.showInBaby===true?'Baby album':'')}</span>${icon('right')}</button>`;}
@@ -1396,13 +1678,16 @@ function savingsProgress(g){
 function savingsGoalCard(g){const t=savingsTotal(g,data.savingsEntries);return `<button class="ols-panel savings-goal" data-savings-goal="${esc(g.id)}" aria-label="Open savings goal ${esc(g.title)}"><div class="savings-title"><span class="ols-icon-tile">${icon('savings')}</span><h3>${esc(g.title)}</h3>${icon('right')}</div>${savingsProgress(g)}${meta(g.removed?'Removed':t.reached?'Reached':'Growing together',g.targetDate?`Aim for ${dateText(g.targetDate)}`:'No rush, one step at a time')}</button>`;}
 function savingsEntryRow(e,showGoal=false){const g=data.savingsGoals.find(g=>g.id===e.goalId);return `<div class="ols-row expense-row"><span class="ols-icon-tile">${icon('savings')}</span><button class="row-open ols-row-content" data-savings-entry="${esc(e.id)}" aria-label="View savings entry ${esc(money(e.amountSen))}, ${esc(dateText(e.date))}"><b>${esc(money(e.amountSen))}</b>${meta(`Saved by ${profileName(e.savedBy)}`,dateText(e.date),e.removed?'Removed':g?.removed?'Goal removed':'')}${showGoal?meta(g?.title||'Unavailable goal'):''}${e.note?`<span class="restock-note">${esc(e.note)}</span>`:''}</button>${icon('right')}</div>`;}
 function savingsGroup(label,key,items,renderItem,open=false){return items.length?`<details class="ols-panel ols-group" data-group="${esc(key)}" ${(closingGroups.has(key)?closingGroups.get(key):open)?'open':''}><summary><h3>${esc(label)}</h3><span>${items.length} ${icon('down')}</span></summary>${items.map(item=>renderItem(item)).join('')}</details>`:'';}
+function savingsAssetCard(asset){const history=assetBalanceHistory(asset),latest=history[0];if(!latest)return '';return `<article class="ols-panel savings-asset" aria-label="${esc(asset.name)}"><div class="savings-asset-top"><div class="savings-asset-label"><span class="ols-icon-tile">${icon('savings')}</span><div><h3>${esc(asset.name)}</h3>${meta(asset.type,asset.holder==='shared'?'Shared':profileName(asset.holder))}</div></div><strong>${esc(money(latest.balanceSen))}</strong></div><div class="savings-asset-actions"><span>As of ${esc(dateText(latest.date))}</span><button class="ols-text-btn" data-update-asset="${esc(asset.id)}">Update balance</button></div><details class="savings-asset-history" data-group="asset-history:${esc(asset.id)}" ${closingGroups.get('asset-history:'+asset.id)?'open':''}><summary>Balance history<span>${history.length} ${icon('down')}</span></summary><ul>${history.map(entry=>`<li><time datetime="${entry.date}">${esc(dateText(entry.date))}</time><strong>${esc(money(entry.balanceSen))}</strong></li>`).join('')}</ul></details></article>`;}
+function savingsAssetForm(assetId){const asset=assetId?data.savingsAssets.find(record=>record.id===assetId):null;if(assetId&&!asset)return;const id=asset?.id||backend.newSavingsAssetId(),balanceId=crypto.randomUUID(),today=dayKey(),options=ASSET_TYPES.map(type=>`<option>${esc(type)}</option>`).join(''),holders=data.profiles.map(profile=>`<option value="${esc(profile.id)}">${esc(profile.name)}</option>`).join('');const identity=asset?`<p class="quiet">${esc(asset.name)} · ${esc(asset.type)}</p>`:field('Asset name','name','text','','required maxlength="80" placeholder="e.g. ASB account"')+`<label class="ols-field">Asset type<select name="type">${options}</select></label><label class="ols-field">Held by<select name="holder"><option value="shared">Shared</option>${holders}</select></label>`;const balance=field('Balance (RM)','balance','text','','required inputmode="decimal" maxlength="10" placeholder="0.00"')+field('Balance date','date','date',today,`required min="1900-01-01" max="${today}"`);sheet(asset?'Update balance':'New savings asset',identity+balance+`<p class="quiet">This records an account balance. It does not move money or count as an Expense.</p>`,async values=>{await backend.saveSavingsAsset(id,balanceId,Object.fromEntries(values),!asset);return {toastText:asset?'Balance updated.':'Asset added.'};});}
 function savingsPage(){
  const g=data.savingsGoals.find(g=>g.id===savingsGoalId);
  if(g){const entries=savingsEntriesFor(data.savingsEntries,g.id),active=entries.filter(e=>!e.removed),removed=entries.filter(e=>e.removed),dates=[...new Set(active.map(e=>e.date))];
   return backButton()+heading(g.title,g.removed?'A goal set aside. Its history is safe.':'One little step closer, together.')+`<section class="ols-panel savings-detail">${savingsProgress(g)}${g.targetDate?meta(`Aim for ${dateText(g.targetDate)}`):''}${g.note?`<p class="list-note">${esc(g.note)}</p>`:''}${g.removed?`<p class="ols-note">Removed by ${esc(g.removedName||profileName(g.removedBy))}. Restore this goal to add or change entries. Entries you removed separately stay removed.</p>`:`<div class="wish-actions"><button class="ols-secondary" data-edit-goal="${esc(g.id)}">Edit goal</button></div>`}<button class="ols-text-btn event-state" data-savings-remove="${esc(g.id)}" data-entity="goal" data-value="${!g.removed}" data-revision="${g.revision}">${g.removed?'Restore goal':'Remove goal'}</button>${permanentButton('goal',g)}</section><div class="ols-section-title"><h2>Our little steps</h2></div>${!active.length?'<div class="ols-panel"><p class="ols-note">No savings entries yet. Already saved something? Add it as your first entry.</p></div>':dates.map(date=>savingsGroup(dateText(date),`savings:${g.id}:${date}`,active.filter(e=>e.date===date),savingsEntryRow,true)).join('')}${savingsGroup('Removed entries',`savings-entries-removed:${g.id}`,removed,savingsEntryRow)}`;
  }
  const goals=sortedSavingsGoals(data.savingsGoals),active=goals.filter(g=>!g.removed&&!savingsTotal(g,data.savingsEntries).reached),reached=goals.filter(g=>!g.removed&&savingsTotal(g,data.savingsEntries).reached),removed=goals.filter(g=>g.removed);
- return heading('Savings','',true)+(!active.length?`<div class="ols-panel empty-card">${icon('savings')}<h3>${reached.length?'Room for our next little dream':'Something worth saving for'}</h3><p class="ols-note">A getaway, a rainy day, a little future for us.</p></div>`:active.map(savingsGoalCard).join(''))+savingsGroup('Reached','savings-reached',reached,savingsGoalCard)+savingsGroup('Removed goals','savings-removed',removed,savingsGoalCard)+'<p class="footer-note">A record of what we put aside.<br>No money moves here, and expenses stay separate.</p>';
+ const assets=data.savingsAssets||[];
+ return heading('Savings','',true)+`<section class="ols-panel savings-assets-total" aria-label="Total savings"><h2>Total savings</h2><p class="expense-total">${esc(money(savingsAssetTotal(assets)))}</p>${meta(assets.length?`Latest balances from ${assets.length} ${assets.length===1?'asset':'assets'}`:'No assets added yet')}<button class="ols-primary" data-action="new-savings-asset">+ Add asset</button></section>${assets.length?`<div class="ols-section-title"><h2>Assets</h2></div>${assets.map(savingsAssetCard).join('')}`:''}<div class="ols-section-title"><h2>Our goals</h2><button class="ols-text-btn" data-action="new-savings-goal">+ New goal</button></div>${!active.length?`<div class="ols-panel empty-card"><h3>${reached.length?'Room for our next little dream':'Something worth saving for'}</h3><p class="ols-note">A getaway, a rainy day, a little future for us.</p></div>`:active.map(savingsGoalCard).join('')}${savingsGroup('Reached','savings-reached',reached,savingsGoalCard)}${savingsGroup('Removed goals','savings-removed',removed,savingsGoalCard)}<p class="footer-note">Balances track what we hold. Goals track what we plan.<br>No money moves here, and expenses stay separate.</p>`;
 }
 function openSavingsGoal(id){visitPage('Savings',{savingsGoalId:id});}
 function savingsGoalForm(id){
@@ -1517,9 +1802,10 @@ function expensesPage(){
    <div class="ols-eyebrow">LOGGED EXPENSES</div><div class="expense-total">${esc(money(summary.total))}</div>
    ${meta(`${summary.count} ${summary.count===1?'expense':'expenses'}`)}${expenseChart(summary,period)}
    ${linkedCount?`<p class="ols-note finance-review-note">Includes ${linkedCount} ${linkedCount===1?'expense shown':'expenses shown'} under Paid bills in Finance.</p>`:''}
-  </section>${groups}
+  </section><button class="ols-panel expense-scan-action" data-action="scan-expenses">${icon('images')}<span>Scan transactions</span>${icon('right')}</button>${groups}
   ${removed.length?`<details class="ols-panel ols-group" data-group="expenses-removed" ${closingGroups.get('expenses-removed')?'open':''}><summary><h3>${lastGroup}</h3><span>${removed.length} ${icon('down')}</span></summary>${removed.map(entry=>expenseRow(entry)).join('')}</details>`:''}`;
 }
+function importExpenseSheet(){let importer;const recordIds=new Map();sheet('Scan transactions',statementImportContent,async values=>{const entries=importer.selected(values),key=JSON.stringify(entries);if(!recordIds.has(key))recordIds.set(key,entries.map(input=>({input,id:crypto.randomUUID()})));const session=generation,owner=activeSheetId,count=await backend.saveImportedExpenses(recordIds.get(key));if(session===generation&&owner===activeSheetId&&page==='Expenses'){const latest=entries.map(input=>input.date).sort().at(-1);expenseMonth=latest.slice(0,7);}return {toastText:`${count} ${count===1?'expense':'expenses'} saved.`,afterClose:render};});const form=overlay.querySelector('#sheet-form');if(!form)return;importer=mountStatementImport(form,{profiles:data.profiles,uid:user.uid,getExpenses:()=>data.expenses,today:dayKey()});sheetCleanup=importer.destroy;}
 function expenseDetail(id){
  const e=data.expenses.find(e=>e.id===id);if(!e){toast('This expense is no longer available.');return;}
  const linked=linkedFinanceBills().find(bill=>bill.linkedExpenseId===id);
@@ -1758,7 +2044,7 @@ function confirmEventState(id,cancelled,revision){
  const submit=overlay.querySelector('[type="submit"]');if(submit)submit.textContent=cancelled?'Cancel event':'Restore event';
 }
 function more(){return heading('Our space','All the pieces of our life, together.')+`<button class="ols-panel ols-chat-card" data-page="Baby"><span class="ols-icon-tile">${icon('sprout')}</span><div class="ols-copy"><h2>Our little world</h2><p class="ols-meta">Feeds, diapers and little rests</p></div>${icon('right')}</button><div class="ols-panel">${[...featureList.filter(x=>x[0]!=='Baby'),['Settings','settings','Make this space ours']].map(([n,i,s])=>`<button class="ols-menu" data-page="${n}"><span class="ols-icon-tile">${icon(i)}</span><div><b>${n}</b><p class="ols-meta">${s}${['Settings','Bills','Expenses','Wishlist','Savings','Notes','Recipes','Memories'].includes(n)?'':' · Coming soon'}</p></div>${icon('right')}</button>`).join('')}</div>`;}
-function settings(){return heading('Settings','',true)+`<div class="ols-panel"><div class="ols-row">${pair()}<div class="profile-label"><b>${esc(myName())} &amp; ${esc(partnerName())}</b>${meta('Sample profiles')}</div></div></div><div class="ols-panel settings-card"><h3>Appearance</h3><div class="ols-setting-pills">${['light','dark','auto'].map(t=>`<button data-theme="${t}" class="${theme===t?'active':''}" aria-pressed="${theme===t}">${t==='auto'?'Automatic':t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div></div><p class="footer-note">Portfolio demo · v${APP_VERSION}<br>Dates follow Malaysia time.</p>`;}
+function settings(){return heading('Settings','',true)+`<div class="ols-panel"><div class="ols-row">${pair()}<div class="profile-label"><b>${esc(myName())} &amp; ${esc(partnerName())}</b>${meta('Sample profiles')}</div></div></div><div class="ols-panel settings-card"><h3>Appearance</h3><div class="ols-setting-pills">${['light','dark','auto'].map(t=>`<button data-theme="${t}" class="${theme===t?'active':''}" aria-pressed="${theme===t}">${t==='auto'?'Automatic':t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div></div><div class="ols-panel settings-card demo-notifications"><h3>Notifications</h3><p class="ols-note">Push alerts are paused in this portfolio preview. Sample reminders stay on-screen only.</p><span class="demo-status-pill">Paused in preview</span></div><p class="footer-note">Portfolio demo · v${APP_VERSION}<br>Dates follow Malaysia time.</p>`;}
 
 function renderSearch(){
  const target=document.getElementById('search-results');if(!target)return;
@@ -1839,8 +2125,21 @@ function render(){
  const visibleBills=phase==='ready'&&page==='Bills'?billsForMonth(data.bills,data.billRecords,billMonth):null;
  // Capture disclosure state before snapshots replace the DOM, even before a queued toggle event.
  if(phase==='ready'&&!restoringView)main.querySelectorAll('details[data-group]').forEach(el=>closingGroups.set(el.dataset.group,el.open));
- const scroll=main.scrollTop;const focused=document.activeElement?.id;const searchable=['restock-search','home-search','notes-search','task-search','recipes-search','memories-search','baby-search','growth-search','vaccine-search','milestone-search','baby-album-search','document-search','appointment-search'].includes(focused);const selection=searchable?document.activeElement.selectionStart:null;const selectionEnd=searchable?document.activeElement.selectionEnd:null;
+ const scroll=main.scrollTop;const focused=document.activeElement?.id;const searchable=['restock-search','restock-quick-title','home-search','notes-search','task-search','recipes-search','memories-search','baby-search','growth-search','vaccine-search','milestone-search','baby-album-search','document-search','appointment-search'].includes(focused);const selection=searchable?document.activeElement.selectionStart:null;const selectionEnd=searchable?document.activeElement.selectionEnd:null;
  const creation=pageCreation();
+ const showPlannerSwitch=phase==='ready'&&(page==='Tasks'||(page==='Notes'&&!noteId));
+ if(showPlannerSwitch){
+  main.dataset.pageSwipe='planner';
+  main.dataset.swipeDirection=page==='Tasks'?'-1':'1';
+ }else{
+  delete main.dataset.pageSwipe;
+  delete main.dataset.swipeDirection;
+ }
+ plannerSwitch.hidden=!showPlannerSwitch;
+ if(showPlannerSwitch){
+  if(!plannerSwitch.childElementCount)plannerSwitch.innerHTML=['Notes','Tasks'].map(label=>`<button type="button" data-page="${label}">${label}</button>`).join('');
+  for(const button of plannerSwitch.children)button.setAttribute('aria-pressed',String(button.dataset.page===page));
+ }
  nav.hidden=phase!=='ready'||page==='Chat';
  main.classList.toggle('chat-main',phase==='ready'&&page==='Chat');
  main.classList.toggle('login-main',phase!=='ready');
@@ -1849,12 +2148,14 @@ function render(){
  if(creation?.[2])fab.insertAdjacentHTML('afterbegin',icon(creation[2]));
  if(phase!=='ready'){chatView?.detach();main.innerHTML=phase==='loading'&&navigator.onLine?'<div class="welcome loading"><img class="brand-icon" src="./icons/icon-192.png" alt=""><h1 class="app-wordmark">sama-sama</h1><p class="ols-sub">Opening the demo…</p></div>':showLogin();return;}
  if(page==='Chat'&&chatView){chatView.mount(main);media.hydrate(main);return;}chatView?.detach();
- const navGroup=['Tasks','Notes','Planner'].includes(page)?'Planner':
-  ['Bills','Expenses','Income','Savings','Finance'].includes(page)?'Finance':
-  ['Calendar','Chat'].includes(page)?page:'Home';
- nav.innerHTML=[['Home','home'],['Finance','wallet'],['Chat','chat'],['Planner','note'],['Calendar','calendar']].map(([name,glyph])=>
-  `<button data-page="${name}" class="${navGroup===name?'active':''}" ${navGroup===name?'aria-current="page"':''}>
-   <span class="journal-nav-icon">${icon(glyph)}${name==='Chat'?'<i class="journal-unread" aria-hidden="true" hidden></i>':''}</span><span>${name}</span></button>`).join('');
+ const navGroup=['Bills','Expenses','Income','Savings','Finance'].includes(page)?'Finance':
+  ['Home','Calendar','Chat'].includes(page)?page:'More';
+ nav.innerHTML=[['Finance','wallet'],['Chat','chat'],['Home','home'],['Calendar','calendar'],['More','ellipsis']].map(([name,glyph])=>{
+  const more=name==='More';
+  const attrs=more?`data-action="nav-more" aria-haspopup="dialog" aria-expanded="${overlay.classList.contains('preview-more-overlay')}"`:`data-page="${name}" ${navGroup===name?'aria-current="page"':''}`;
+  const classes=[navGroup===name?'active':'',name==='Home'?'preview-nav-home':''].filter(Boolean).join(' ');
+  return `<button type="button" ${attrs} class="${classes}"><span class="journal-nav-icon">${icon(glyph)}${name==='Chat'?'<i class="journal-unread" aria-hidden="true" hidden></i>':''}</span><span>${name}</span></button>`;
+ }).join('');
  refreshChatBadge();
  main.innerHTML=page==='Finance'?financePage():page==='Planner'?taskPage():page==='Baby'?babyPage():page==='Memories'?memoriesPage():page==='Recipes'?recipesPage():page==='Notes'?notesPage():page==='Savings'?savingsPage():page==='Wishlist'?wishlistPage():page==='Home'?home():page==='Tasks'?taskPage():page==='Restock'?restockPage():page==='Calendar'?calendarPage():page==='Expenses'?expensesPage():page==='Income'?incomePage():page==='Bills'?billsPage(visibleBills):page==='More'?more():page==='Settings'?settings():future();
  if(resetState.active)main.insertAdjacentHTML('afterbegin','<div class="reset-banner" role="status"><b>Reset in progress</b><span>Changes are paused until it finishes.</span><button class="ols-text-btn" data-action="reset-data">View progress</button></div>');
@@ -1865,11 +2166,11 @@ function render(){
  if(focused){const input=document.getElementById(focused);input?.focus({preventScroll:true});if(searchable)input?.setSelectionRange?.(selection,selectionEnd);}
 }
 function navigate(next){if(next==='Restock'){restockVisit('overview');return;}visitPage(next==='Planner'?'Tasks':next);}
-function closeSheetLocal(){const wasOpen=!overlay.hidden;sheetGesture?.destroy();sheetGesture=null;sheetCleanup?.();sheetCleanup=null;activeSheetId=0;sheetBaseline=null;clearDiscardPrompt(false);pendingCompletion=null;overlay.hidden=true;overlay.replaceChildren();main.inert=false;nav.inert=false;fab.inert=false;const returnTo=previousFocus;previousFocus=null;if(wasOpen)restoreFocusReturn(returnTo,root,main);appUpdater?.refresh();}
+function closeSheetLocal(){const wasOpen=!overlay.hidden;sheetGesture?.destroy();sheetGesture=null;sheetCleanup?.();sheetCleanup=null;activeSheetId=0;sheetBaseline=null;clearDiscardPrompt(false);pendingCompletion=null;overlay.hidden=true;overlay.classList.remove('preview-more-overlay');nav.querySelector('[data-action="nav-more"]')?.setAttribute('aria-expanded','false');overlay.replaceChildren();main.inert=false;nav.inert=false;fab.inert=false;plannerSwitch.inert=false;const returnTo=previousFocus;previousFocus=null;if(wasOpen)restoreFocusReturn(returnTo,root,main);appUpdater?.refresh();}
 function closeSheet(expectedId){if(sheetBusy||(expectedId!==undefined&&expectedId!==activeSheetId))return;if(activeSheetId){pendingSheetFocus=previousFocus;navigation?.dismiss(captureView());}closeSheetLocal();}
 function sheet(title,content,onSave){if(sheetBusy||discardPrompt||!ensureNavigation()?.openSheet())return;sheetGesture?.destroy();sheetGesture=null;const sheetId=++sheetSerial;const resetAtOpen=typeof resetState==='undefined'?'{}':JSON.stringify(resetState.epochs||{});activeSheetId=sheetId;dismissToast();pendingCompletion=null;if(overlay.hidden)previousFocus=captureFocusReturn(actionTrigger||document.activeElement);overlay.innerHTML=`<section class="ols-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><div class="sheet-header"><div class="ols-handle" aria-hidden="true"></div><div class="sheet-top"><h2 id="sheet-title">${esc(title)}</h2><button class="ols-small-icon" data-action="close" aria-label="Close">${icon('close')}</button></div></div>${onSave?'<form id="sheet-form" class="sheet-content">':'<div class="sheet-content">'}<div class="sheet-body"><div id="sheet-error" class="form-error" role="alert" hidden></div>${content}</div>${onSave?'<div class="ols-actions sheet-footer"><button type="button" class="ols-secondary" data-action="close">Cancel</button><button class="ols-primary" type="submit">Save</button></div><span class="sheet-save-status sr-only" role="status" aria-live="polite"></span></form>':'</div>'}</section>`;
  sheetGesture=mountSheet(overlay.querySelector('.ols-sheet'),{onDismiss:requestCloseSheet,blocked:()=>sheetBusy||!!discardPrompt||!!navigation?.isLocked()});
- overlay.hidden=false;main.inert=true;nav.inert=true;fab.inert=true;overlay.querySelector('button').focus({preventScroll:true});appUpdater?.refresh();
+ overlay.hidden=false;main.inert=true;nav.inert=true;fab.inert=true;plannerSwitch.inert=true;overlay.querySelector('button').focus({preventScroll:true});appUpdater?.refresh();
  const form=overlay.querySelector('form');sheetBaseline=formFingerprint(form);
  if(form)form.addEventListener('submit',async e=>{
   e.preventDefault();if(sheetBusy||navigation?.isLocked()||!form.reportValidity())return;
@@ -1891,10 +2192,43 @@ function sheet(title,content,onSave){if(sheetBusy||discardPrompt||!ensureNavigat
  });
 }
 const field=(label,name,type,value='',extra='')=>`<label class="ols-field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
-function taskForm(id){if(phase!=='ready')return;const task=data.tasks.find(t=>t.id===id);
- if(task?.done){sheet('Completed task',`<h3>${esc(task.title)}</h3><p class="task-due">${esc(task.dueDate?`Due ${dateText(task.dueDate)}`:'No due date')}</p>${meta(task.completedName||profileName(task.completedBy),timeText(task.completedAt))}<p class="list-note">${esc(task.note)}</p>${task.repeat!=='none'?'<p class="ols-note completion-note">Reopen this date if it was marked done by mistake. Tasks for other dates will stay as they are.</p>':''}<button class="ols-primary" data-reopen="${esc(task.id)}">Reopen task</button>`);return;}
+function confirmTaskRemoval(id){
+ if(busy||sheetBusy||phase!=='ready')return;
+ const task=activeTasks().find(t=>t.id===id);
+ if(!task)return;
+ if(draftDirty()){
+  const error=overlay.querySelector('#sheet-error');
+  error.textContent='Save or cancel your edits before removing this task.';
+  error.hidden=false;
+  error.scrollIntoView({block:'nearest'});
+  return;
+ }
+ sheet('Remove task?',`<p class="list-note"><b>${esc(task.title)}</b></p><p class="list-note">This task moves to Removed. You can undo or restore it later.</p>`,async()=>{
+  const revision=await backend.setTaskRemoved(task.id,true,task.revision);
+  return {toastText:'Task moved to Removed.',undo:{kind:'task-removed',id:task.id,revision}};
+ });
+ const submit=overlay.querySelector('[type=submit]');
+ if(submit)submit.textContent='Remove';
+}
+async function restoreTask(id,revision){
+ if(busy||phase!=='ready'||!overlay.hidden)return;
+ if(authRefreshing||resetState.active){toast('Wait for the app to finish syncing, then try again.');return;}
+ const task=data.tasks.find(t=>t.id===id&&t.removed);
+ if(!task&&revision===undefined)return;
+ const session=generation;
+ busy=true;
+ appUpdater?.refresh();
+ try{
+  await backend.setTaskRemoved(id,false,revision??task.revision);
+  if(session===generation)toast('Task restored.');
+ }catch(error){if(session===generation)toast(friendlyError(error));}
+ finally{if(session===generation){busy=false;appUpdater?.refresh();}}
+}
+function taskForm(id){if(phase!=='ready')return;const task=activeTasks().find(t=>t.id===id);if(id&&!task)return;
+ const remove=task?`<button type="button" class="ols-text-btn danger-action" data-task-remove="${esc(task.id)}">Remove task</button>`:'';
+ if(task?.done){sheet('Completed task',`<h3>${esc(task.title)}</h3><p class="task-due">${esc(task.dueDate?`Due ${dateText(task.dueDate)}`:'No due date')}</p>${meta(task.completedName||profileName(task.completedBy),timeText(task.completedAt))}<p class="list-note">${esc(task.note)}</p>${task.repeat!=='none'?'<p class="ols-note completion-note">Reopen this date if it was marked done by mistake. Tasks for other dates will stay as they are.</p>':''}<button class="ols-primary" data-reopen="${esc(task.id)}">Reopen task</button>${remove}`);return;}
  const options=[[user.uid,myName()],[partner()?.id||'partner',partnerName()]],value=task?(mine(task)?user.uid:partner()?.id||'partner'):user.uid;
- sheet(task?'Edit task':'New task',field('What needs doing?','title','text',task?.title||'','required maxlength="160" autocomplete="off"')+`<label class="ols-field">Note <textarea name="note" maxlength="2000" placeholder="Anything that would help…">${esc(task?.note||'')}</textarea></label><label class="ols-field">Who’s taking this one?<select name="assignee">${options.map(([id,name])=>`<option value="${esc(id)}" ${id===value?'selected':''}>${esc(name)}</option>`).join('')}</select></label><div class="ols-grid2">${field('Due date','dueDate','date',task?.dueDate||'','min="1900-01-01" max="2100-12-31"')}<label class="ols-field">Repeat<select name="repeat">${['none','daily','weekly','monthly'].map(r=>`<option value="${r}" ${r===(task?.repeat||'none')?'selected':''}>${r==='none'?'Doesn’t repeat':r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select></label></div><label class="checkbox-label"><input type="checkbox" name="priority" ${task?.priority?'checked':''}> Make this a priority</label>${field('Bill amount (RM, optional)','amount','text',task?.amountSen?(task.amountSen/100).toFixed(2):'','inputmode="decimal" maxlength="10" placeholder="e.g. 89.00"')}<p class="quiet">Repeating tasks get their next due date when you mark them done. A monthly task keeps its original day where possible.</p>`,async form=>{
+ sheet(task?'Edit task':'New task',field('What needs doing?','title','text',task?.title||'','required maxlength="160" autocomplete="off"')+`<label class="ols-field">Note <textarea name="note" maxlength="2000" placeholder="Anything that would help…">${esc(task?.note||'')}</textarea></label><label class="ols-field">Who’s taking this one?<select name="assignee">${options.map(([id,name])=>`<option value="${esc(id)}" ${id===value?'selected':''}>${esc(name)}</option>`).join('')}</select></label><div class="ols-grid2">${field('Due date','dueDate','date',task?.dueDate||'','min="1900-01-01" max="2100-12-31"')}<label class="ols-field">Repeat<select name="repeat">${['none','daily','weekly','monthly'].map(r=>`<option value="${r}" ${r===(task?.repeat||'none')?'selected':''}>${r==='none'?'Doesn’t repeat':r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select></label></div><label class="checkbox-label"><input type="checkbox" name="priority" ${task?.priority?'checked':''}> Make this a priority</label>${field('Bill amount (RM, optional)','amount','text',task?.amountSen?(task.amountSen/100).toFixed(2):'','inputmode="decimal" maxlength="10" placeholder="e.g. 89.00"')}<p class="quiet">Repeating tasks get their next due date when you mark them done. A monthly task keeps its original day where possible.</p>${remove}`,async form=>{
  const input={...Object.fromEntries(form),priority:form.has('priority')};try{validateTask(input,options.map(x=>x[0]));}catch(e){throw safeError(e.message);}await backend.saveTask(task?.id,input,task?.revision,options.map(x=>x[0]));});
 }
 function profileForm(){
@@ -1936,7 +2270,7 @@ async function complete(id,done,options={}){
  }catch(error){if(gen===generation){closeOwnedSheet();toast(friendlyError(error));}}
  finally{if(gen===generation){busy=false;if(activeSheetId===ownedSheet)sheetBusy=false;buttons.forEach(b=>b.disabled=false);if(undoButton?.isConnected)undoButton.disabled=false;appUpdater?.refresh();}}
 }
-function clearPrivateState(){taskSearchOpen=false;calendarExpanded=false;resetView.dispose();resetState={};restockTab='needed';restockQuery='';restockScreen='overview';restockTripId=null;restockShortcutsExpanded=false;pendingSheetFocus=null;previousFocus=null;actionTrigger=null;chatView?.dispose();chatView=null;babyTab='daily';growthQuery='';growthMetricKey='weightKg';vaccineQuery='';milestoneQuery='';documentQuery='';appointmentQuery='';babyAlbumQuery='';media.clear();navigation?.dispose();navigation=null;authRefreshing=false;subscriptions.forEach(stop=>stop());subscriptions=[];data={space:{},profiles:[],tasks:[],restock:[],restockTrips:[],restockShortcuts:[],events:[],bills:[],billRecords:[],expenses:[],income:[],wishes:[],savingsGoals:[],savingsEntries:[],notes:[],noteItems:[],recipes:[],memories:[],albums:[],baby:{},babyLogs:[],babyGrowth:[],babyVaccines:[],babyMilestones:[],babyDocuments:[]};loaded=new Set();sourceFresh=new Map();fromCache=true;query='';filter='all';page='Home';calendarDate=dayKey();calendarMonth=calendarDate.slice(0,7)+'-01';billMonth=dayKey().slice(0,7);expenseMonth=dayKey().slice(0,7);financeMode='cycle';financeMonth=null;financeDetailMonth=null;financePaidOpen=false;incomeMonth=expenseMonth;wishFilter='All';savingsGoalId=null;noteId=null;recipeId=null;memoryId=null;memoryAlbum='all';memoryQuery='';babyQuery='';babyFilter='all';memoriesListContext={scroll:0,anchor:null,offset:0};recipeQuery='';recipesListContext={scroll:0,anchor:null,offset:0};taskView='focus';taskQuery='';priorityOnly=false;taskRepeat='any';taskIncludeDone=true;noteQuery='';noteType='all';notesListContext={scroll:0,anchor:null,offset:0};homeSearchOpen=false;closingGroups.clear();sheetBusy=false;closeSheetLocal();dismissToast();}
+function clearPrivateState(){restockDrafts.clear();taskSearchOpen=false;calendarExpanded=false;resetView.dispose();resetState={};restockTab='needed';restockQuery='';restockScreen='overview';restockTripsTab='active';restockTripId=null;restockShortcutsExpanded=false;pendingSheetFocus=null;previousFocus=null;actionTrigger=null;chatView?.dispose();chatView=null;babyTab='daily';growthQuery='';growthMetricKey='weightKg';vaccineQuery='';milestoneQuery='';documentQuery='';appointmentQuery='';babyAlbumQuery='';media.clear();navigation?.dispose();navigation=null;authRefreshing=false;subscriptions.forEach(stop=>stop());subscriptions=[];data={space:{},profiles:[],tasks:[],restock:[],restockTrips:[],restockShortcuts:[],events:[],bills:[],billRecords:[],expenses:[],income:[],wishes:[],savingsGoals:[],savingsEntries:[],notes:[],noteItems:[],recipes:[],memories:[],albums:[],baby:{},babyLogs:[],babyGrowth:[],babyVaccines:[],babyMilestones:[],babyDocuments:[]};loaded=new Set();sourceFresh=new Map();fromCache=true;query='';filter='all';page='Home';calendarDate=dayKey();calendarMonth=calendarDate.slice(0,7)+'-01';billMonth=dayKey().slice(0,7);expenseMonth=dayKey().slice(0,7);financeMode='cycle';financeMonth=null;financeDetailMonth=null;financePaidOpen=false;incomeMonth=expenseMonth;wishFilter='All';savingsGoalId=null;noteId=null;recipeId=null;memoryId=null;memoryAlbum='all';memoryQuery='';babyQuery='';babyFilter='all';memoriesListContext={scroll:0,anchor:null,offset:0};recipeQuery='';recipesListContext={scroll:0,anchor:null,offset:0};taskView='focus';taskQuery='';priorityOnly=false;taskRepeat='any';taskIncludeDone=true;noteQuery='';noteType='all';notesListContext={scroll:0,anchor:null,offset:0};homeSearchOpen=false;closingGroups.clear();sheetBusy=false;closeSheetLocal();dismissToast();}
 async function signOutNow(message=''){++authCheck;++generation;clearPrivateState();user=null;phase='signed-out';authError=message;busy=false;render();try{await backend.logout();}catch{authError='Sign-out could not finish. Keep this screen open and try again once you’re online.';render();}}
 async function onAuth(next){
  const check=++authCheck;
@@ -1956,7 +2290,7 @@ async function onAuth(next){
  }
  const gen=++generation;clearPrivateState();user=next;busy=false;
  if(!next){phase='signed-out';render();return;}phase='checking';render();
- try{await backend.open(next);if(gen!==generation)return;startChat();subscriptions=backend.subscribe((key,value,cached,pending)=>{if(gen!==generation||!sharedKeys.includes(key))return;data[key]=value;loaded.add(key);sourceFresh.set(key,!cached&&!pending);fromCache=sharedKeys.some(k=>sourceFresh.get(k)!==true);if(sharedKeys.every(k=>loaded.has(k))){phase='ready';authError='';if(!navigation){const route=location.hash.slice(1).toLowerCase();page=pages.find(p=>p.toLowerCase()===route)||'Home';if(page==='Planner')page='Tasks';if(page==='Restock')({restockScreen,restockTripId}=restockLanding());ensureNavigation();}render();}},error=>{if(gen!==generation)return;signOutNow(friendlyError(error));});if(backend.watchReset)subscriptions.push(backend.watchReset((v,cached)=>{if(gen===generation)receiveResetState(v,cached);},e=>{if(gen===generation)signOutNow(friendlyError(e));}));}
+ try{await backend.open(next);if(gen!==generation)return;startChat();subscriptions=backend.subscribe((key,value,cached,pending)=>{if(gen!==generation||!sharedKeys.includes(key))return;data[key]=value;loaded.add(key);sourceFresh.set(key,!cached&&!pending);fromCache=sharedKeys.some(k=>sourceFresh.get(k)!==true);if(sharedKeys.every(k=>loaded.has(k))){phase='ready';authError='';if(!navigation){const route=location.hash.slice(1).toLowerCase();page=pages.find(p=>p.toLowerCase()===route)||'Home';if(page==='Planner')page='Tasks';ensureNavigation();}render();}},error=>{if(gen!==generation)return;signOutNow(friendlyError(error));});if(backend.watchReset)subscriptions.push(backend.watchReset((v,cached)=>{if(gen===generation)receiveResetState(v,cached);},e=>{if(gen===generation)signOutNow(friendlyError(e));}));}
  catch(e){if(gen!==generation)return;authError=friendlyError(e);await signOutNow(authError);}
 }
 function exportPhotos(){
@@ -1999,8 +2333,29 @@ main.addEventListener('click',event=>{
  if(button.dataset.action==='finance-paid-bills'&&page==='Finance')openFinancePaidBills();
  if(button.dataset.financePayment&&page==='Finance'&&financePaidOpen)financePaymentDetail(button.dataset.financePayment);
 });
-root.addEventListener('click',async event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.restockScreen){restockVisit(button.dataset.restockScreen,button.dataset.restockScreen==='shortcuts'?restockTripId:null);return;}if(button.dataset.restockTrip){const t=data.restockTrips.find(t=>t.id===button.dataset.restockTrip);restockVisit('trip',button.dataset.restockTrip,t?.archived?'bought':'needed');return;}if(button.dataset.restockShortcutAdd){const s=data.restockShortcuts.find(s=>s.id===button.dataset.restockShortcutAdd&&!s.removed);if(s)restockQuickAdd(s);return;}if(button.dataset.restockShortcut){restockShortcutForm(button.dataset.restockShortcut);return;}if(button.dataset.removeRestockShortcut){removeRestockShortcut(button.dataset.removeRestockShortcut);return;}if(button.dataset.restockCopyTo){restockForm(button.dataset.source,null,false,false,button.dataset.restockCopyTo);return;}if(button.dataset.restockCopy){restockCopyChooser(button.dataset.restockCopy);return;}if(button.dataset.restockOpen){openRestockItem(button.dataset.restockOpen);return;}if(button.dataset.restockMark){markBought(button.dataset.restockMark,button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.memoryPhoto){const m=data.memories.find(m=>m.id===button.dataset.memoryPhoto);if(m)openPhotoViewer(m.photo,m.caption,'Memory');return;}if(button.dataset.recipePhoto){const r=data.recipes.find(r=>r.id===button.dataset.recipePhoto);if(r)openPhotoViewer(r.photo,r.title,'Recipe');return;}if(button.dataset.confirmChatDiscard){chatView?.discard(button.dataset.confirmChatDiscard);closeSheet();return;}if(button.dataset.chatEdit){editChatForm(button.dataset.chatEdit);return;}if(button.dataset.chatPin){pinChatMessage(button.dataset.chatPin,button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.babyDocument){documentDetail(button.dataset.babyDocument);return;}if(button.dataset.editDocument){documentForm(button.dataset.editDocument);return;}if(button.dataset.documentRemove){if(button.dataset.value==='true')confirmDocumentRemoval(button.dataset.documentRemove,Number(button.dataset.revision));else removeDocument(button.dataset.documentRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmDocument){removeDocument(button.dataset.confirmDocument,true,Number(button.dataset.revision));return;}if(button.dataset.milestone){milestoneDetail(button.dataset.milestone);return;}if(button.dataset.milestoneIdea){milestoneIdea(button.dataset.milestoneIdea);return;}if(button.dataset.editMilestone){milestoneForm(button.dataset.editMilestone);return;}if(button.dataset.milestoneRemove){if(button.dataset.value==='true')confirmMilestoneRemoval(button.dataset.milestoneRemove,Number(button.dataset.revision));else removeMilestone(button.dataset.milestoneRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmMilestone){removeMilestone(button.dataset.confirmMilestone,true,Number(button.dataset.revision));return;}if(button.dataset.vaccine){vaccineDetail(button.dataset.vaccine);return;}if(button.dataset.editVaccine){vaccineForm(button.dataset.editVaccine);return;}if(button.dataset.vaccineGiven){vaccineGivenForm(button.dataset.vaccineGiven);return;}if(button.dataset.vaccineReopen){confirmVaccineAction(button.dataset.vaccineReopen,'given',Number(button.dataset.revision));return;}if(button.dataset.vaccineRemove){if(button.dataset.value==='true')confirmVaccineAction(button.dataset.vaccineRemove,'removed',Number(button.dataset.revision));else changeVaccine(button.dataset.vaccineRemove,'removed',false,Number(button.dataset.revision));return;}if(button.dataset.confirmVaccine){changeVaccine(button.dataset.confirmVaccine,button.dataset.field,button.dataset.field==='removed',Number(button.dataset.revision));return;}if(button.dataset.babyTab){switchBabyTab(button.dataset.babyTab);return;}if(button.dataset.growthMetric){growthMetricKey=growthMetric(button.dataset.growthMetric).key;render();return;}if(button.dataset.growth){growthDetail(button.dataset.growth);return;}if(button.dataset.editGrowth){growthForm(button.dataset.editGrowth);return;}if(button.dataset.growthRemove){if(button.dataset.value==='true')confirmGrowthRemoval(button.dataset.growthRemove,Number(button.dataset.revision));else removeGrowth(button.dataset.growthRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmGrowth){removeGrowth(button.dataset.confirmGrowth,true,Number(button.dataset.revision));return;}if(button.dataset.babyFilter){babyFilter=button.dataset.babyFilter;render();return;}if(button.dataset.babyQuick){babyQuick(button.dataset.babyQuick);return;}if(button.dataset.babyLog){babyLogDetail(button.dataset.babyLog);return;}if(button.dataset.editBabyLog){const l=data.babyLogs.find(l=>l.id===button.dataset.editBabyLog);if(l)babyLogForm(l.kind,l.id,'edit');return;}if(button.dataset.endSleep){babyLogForm('sleep',button.dataset.endSleep,'end');return;}if(button.dataset.babyRemove){if(button.dataset.value==='true')confirmBabyRemoval(button.dataset.babyRemove,Number(button.dataset.revision));else removeBabyLog(button.dataset.babyRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmBaby){removeBabyLog(button.dataset.confirmBaby,true,Number(button.dataset.revision));return;}if(button.dataset.taskView){taskView=button.dataset.taskView;render();return;}if(button.dataset.noteType){noteType=button.dataset.noteType;notesListContext={scroll:0,anchor:null,offset:0};render();return;}if(button.dataset.homeDate){visitPage('Calendar',{calendarDate:button.dataset.homeDate});return;}if(button.dataset.page){navigate(button.dataset.page);return;}if(button.dataset.theme){setTheme(button.dataset.theme);return;}if(button.dataset.filter){filter=button.dataset.filter;render();root.querySelector(`[data-filter="${filter}"]`)?.scrollIntoView({inline:'nearest',block:'nearest'});return;}if(button.dataset.wishFilter){wishFilter=button.dataset.wishFilter;render();root.querySelector(`[data-wish-filter="${wishFilter}"]`)?.scrollIntoView({inline:'nearest',block:'nearest'});return;}if(button.dataset.memoryFilter!==undefined){memoryAlbum=button.dataset.memoryFilter;memoriesListContext={scroll:0,anchor:null,offset:0};render();return;}if(button.dataset.memory){openMemory(button.dataset.memory);return;}if(button.dataset.album){visitPage('Memories',{memoryAlbum:button.dataset.album});return;}if(button.dataset.editMemory){memoryForm(button.dataset.editMemory);return;}if(button.dataset.editAlbum){albumForm(button.dataset.editAlbum);return;}if(button.dataset.memoryRemove){if(button.dataset.value==='true')confirmMemoryRemoval(button.dataset.entity,button.dataset.memoryRemove,Number(button.dataset.revision));else removeMemory(button.dataset.entity,button.dataset.memoryRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmMemory){removeMemory(button.dataset.entity,button.dataset.confirmMemory,true,Number(button.dataset.revision));return;}if(button.dataset.permanent){permanentConfirmation(button.dataset.kind,button.dataset.permanent);return;}if(button.dataset.restockRemove){restockRemoval(button.dataset.kind,[button.dataset.restockRemove]);return;}if(button.dataset.restockRestore){restockRemoval(button.dataset.kind,[button.dataset.restockRestore],false);return;}if(button.dataset.recipe){openRecipe(button.dataset.recipe);return;}if(button.dataset.editRecipe){recipeForm(button.dataset.editRecipe);return;}if(button.dataset.recipeRemove){if(button.dataset.value==='true')confirmRecipeRemoval(button.dataset.recipeRemove,Number(button.dataset.revision));else removeRecipe(button.dataset.recipeRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmRecipe){removeRecipe(button.dataset.confirmRecipe,true,Number(button.dataset.revision));return;}if(button.dataset.note){openNote(button.dataset.note);return;}if(button.dataset.editNote){noteForm(button.dataset.editNote);return;}if(button.dataset.noteItem){noteItemDetail(button.dataset.noteItem);return;}if(button.dataset.editNoteItem){const i=data.noteItems.find(i=>i.id===button.dataset.editNoteItem);if(i)noteItemForm(i.noteId,i.id);return;}if(button.dataset.noteCheck){changeNoteState('item',button.dataset.noteCheck,'done',button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.notePin){changeNoteState('note',button.dataset.notePin,'pinned',button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.noteRemove){if(button.dataset.value==='true')confirmNoteRemoval(button.dataset.entity,button.dataset.noteRemove,Number(button.dataset.revision));else changeNoteState(button.dataset.entity,button.dataset.noteRemove,'removed',false,Number(button.dataset.revision));return;}if(button.dataset.confirmNote){changeNoteState(button.dataset.entity,button.dataset.confirmNote,'removed',true,Number(button.dataset.revision));return;}if(button.dataset.savingsGoal){openSavingsGoal(button.dataset.savingsGoal);return;}if(button.dataset.editGoal){savingsGoalForm(button.dataset.editGoal);return;}if(button.dataset.savingsEntry){savingsEntryDetail(button.dataset.savingsEntry);return;}if(button.dataset.editSavingsEntry){const e=data.savingsEntries.find(e=>e.id===button.dataset.editSavingsEntry);if(e)savingsEntryForm(e.goalId,e.id);return;}if(button.dataset.savingsRemove){if(button.dataset.value==='true')confirmSavingsRemoval(button.dataset.entity,button.dataset.savingsRemove,Number(button.dataset.revision));else removeSavings(button.dataset.entity,button.dataset.savingsRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmSavings){removeSavings(button.dataset.entity,button.dataset.confirmSavings,true,Number(button.dataset.revision));return;}if(button.dataset.wish){wishDetail(button.dataset.wish);return;}if(button.dataset.editWish){wishForm(button.dataset.editWish);return;}if(button.dataset.wishDone){changeWish(button.dataset.wishDone,'done',button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.wishRemove){if(button.dataset.value==='true')confirmWishRemoval(button.dataset.wishRemove,Number(button.dataset.revision));else changeWish(button.dataset.wishRemove,'removed',false,Number(button.dataset.revision));return;}if(button.dataset.confirmWish){changeWish(button.dataset.confirmWish,'removed',true,Number(button.dataset.revision));return;}if(button.dataset.financeMode){changeFinanceMode(button.dataset.financeMode);return;}if(button.dataset.billPayment){const item=currentBill(button.dataset.billPayment,button.dataset.month);if(item?.paid)billPaymentForm(item);return;}if(button.dataset.noteStep){stepNote(Number(button.dataset.noteStep));return;}if(button.dataset.financeRecordStep){stepFinanceRecords(Number(button.dataset.financeRecordStep));return;}if(button.dataset.cashMonth){changeCashMonth(button.dataset.cashMonth,Number(button.dataset.step));return;}if(button.dataset.income){incomeDetail(button.dataset.income);return;}if(button.dataset.editIncome){incomeForm(button.dataset.editIncome);return;}if(button.dataset.incomeState){const revision=Number(button.dataset.revision);if(button.dataset.removed==='true')confirmIncomeRemoval(button.dataset.incomeState,revision);else await changeMoneyEntryRemoved('income',button.dataset.incomeState,false,revision);return;}if(button.dataset.confirmIncome){await changeMoneyEntryRemoved('income',button.dataset.confirmIncome,true,Number(button.dataset.revision));return;}if(button.dataset.expense){expenseDetail(button.dataset.expense);return;}if(button.dataset.editExpense){expenseForm(button.dataset.editExpense);return;}if(button.dataset.expenseState){if(button.dataset.removed==='true')confirmExpenseRemoval(button.dataset.expenseState,Number(button.dataset.revision));else removeExpense(button.dataset.expenseState,false,Number(button.dataset.revision));return;}if(button.dataset.confirmExpense){removeExpense(button.dataset.confirmExpense,true,Number(button.dataset.revision));return;}if(button.dataset.expenseStep){expenseMonth=shiftMonth(expenseMonth+'-01',Number(button.dataset.expenseStep)).slice(0,7);render();return;}if(button.dataset.bill){billForm(button.dataset.bill,button.dataset.month);return;}if(button.dataset.billPay){payBill(button.dataset.billPay,button.dataset.month,button.dataset.paid==='true',{planRevision:Number(button.dataset.planRevision),recordRevision:Number(button.dataset.recordRevision)});return;}if(button.dataset.billStep){billMonth=shiftMonth(billMonth+'-01',Number(button.dataset.billStep)).slice(0,7);render();return;}if(button.dataset.event){eventDetail(button.dataset.event,button.dataset.date);return;}if(button.dataset.editEvent){eventForm(button.dataset.editEvent);return;}if(button.dataset.eventState){confirmEventState(button.dataset.eventState,button.dataset.cancelled==='true',Number(button.dataset.revision));return;}if(button.dataset.calendarStep){const step=Number(button.dataset.calendarStep);setCalendarDate(calendarExpanded?shiftMonth(calendarMonth,step):shiftCalendarWeek(calendarDate,step));render();return;}if(button.dataset.calendarDate){setCalendarDate(button.dataset.calendarDate);render();return;}if(button.dataset.timeline){timelineSheet(button.dataset.timeline);return;}if(button.dataset.restockTab){restockTab=button.dataset.restockTab==='bought'?'bought':'needed';render();main.querySelector('[data-restock-tab][aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});return;}if(button.dataset.buyAgain){restockForm(button.dataset.buyAgain,null,true);return;}if(button.dataset.restockSeparate!==undefined){const suggestion=RESTOCK_SUGGESTIONS[Number(button.dataset.restockSeparate)];if(suggestion)restockForm(null,suggestion,false,true);return;}if(button.dataset.restock){restockForm(button.dataset.restock);return;}if(button.dataset.bought){markBought(button.dataset.bought,true);return;}if(button.dataset.suggestion!==undefined){const suggestion=RESTOCK_SUGGESTIONS[Number(button.dataset.suggestion)];if(suggestion)restockQuickAdd(suggestion);return;}if(button.dataset.task){taskForm(button.dataset.task);return;}if(button.dataset.complete){const t=data.tasks.find(t=>t.id===button.dataset.complete);if(t)complete(t.id,!t.done);return;}if(button.dataset.reopen){complete(button.dataset.reopen,false);return;}
- switch(button.dataset.action){case 'select-restock':restockSelectItems();break;case 'undo-cleanup':await undoCleanup();break;case 'edit-restock-trip':restockTripForm(true);break;case 'finish-restock-trip':restockFinish(true);break;case 'reopen-restock-trip':restockFinish(false);break;case 'expand-restock-shortcuts':restockShortcutsExpanded=!restockShortcutsExpanded;render();break;case 'clear-restock-search':restockQuery='';render();break;case 'clear-appointment-search':appointmentQuery='';render();break;case 'clear-document-search':documentQuery='';render();break;case 'undo-document':{const u=toastAction;if(u?.kind==='document')await removeDocument(u.id,false,u.revision);break;}case 'leap-guide':leapGuideSheet();break;case 'new-milestone':milestoneForm();break;case 'clear-milestone-search':milestoneQuery='';render();break;case 'undo-milestone':{const u=toastAction;if(u?.kind==='milestone')await removeMilestone(u.id,false,u.revision);break;}case 'vaccine-template':vaccineTemplatePreview();break;case 'clear-vaccine-search':vaccineQuery='';render();break;case 'undo-vaccine':{const u=toastAction;if(u?.kind==='vaccine')await changeVaccine(u.id,u.field,false,u.revision);break;}case 'clear-growth-search':growthQuery='';render();break;case 'undo-growth':{const u=toastAction;if(u?.kind==='growth')await removeGrowth(u.id,false,u.revision);break;}case 'baby-profile':babyProfileForm();break;case 'new-baby-log':babyLogChooser();break;case 'past-sleep':babyLogForm('sleep',null,'past');break;case 'undo-baby':{const u=toastAction;if(u?.kind==='baby')await removeBabyLog(u.id,false,u.revision);break;}case 'reminders-info':sheet('Gentle reminders','<p class="list-note">Push notifications and summaries are coming in a later update.</p>');break;case 'home-search':if(homeSearchOpen)document.getElementById('home-search')?.focus();else openHomeSearch();break;case 'close-home-search':goBack();break;case 'home-tools':homeTools();break;case 'edit-home-pins':editHomePins();break;case 'toggle-task-search':taskSearchOpen=!taskSearchOpen;render();if(taskSearchOpen)document.getElementById('task-search')?.focus({preventScroll:true});break;case 'task-filters':taskFilters();break;case 'show-overdue':visitPage('Tasks',{overdue:true});break;case 'priority-filter':priorityOnly=!priorityOnly;render();break;case 'clear-task-search':taskQuery='';priorityOnly=false;filter='all';taskView='focus';taskRepeat='any';taskIncludeDone=true;render();break;case 'clear-note-search':noteQuery='';noteType='all';render();break;case 'login': if(!navigator.onLine||!backend||phase==='checking'||busy)return;busy=true;authError='';const promise=backend.login();render();try{await promise;}catch(e){authError=friendlyError(e);busy=false;render();}break;
+root.addEventListener('click',async event=>{const button=event.target.closest('button');if(!button)return;
+ if(button.dataset.restockTripsTab){
+  const tab=button.dataset.restockTripsTab;
+  if(tab!==restockTripsTab){restockTripsTab=tab;restockQuery='';render();main.querySelector('[data-restock-trips-tab][aria-pressed=true]')?.focus({preventScroll:true});}
+  return;
+ }
+ if(button.dataset.taskRemove){confirmTaskRemoval(button.dataset.taskRemove);return;}
+ if(button.dataset.taskRestore){await restoreTask(button.dataset.taskRestore);return;}
+if(button.dataset.restockScreen){restockVisit(button.dataset.restockScreen,button.dataset.restockScreen==='shortcuts'?restockTripId:null);return;}if(button.dataset.restockTrip){const t=data.restockTrips.find(t=>t.id===button.dataset.restockTrip);if(page==='Home'&&(!t||t.archived||t.removed))restockVisit('overview');else restockVisit('trip',button.dataset.restockTrip,t?.archived?'bought':'needed');return;}if(button.dataset.restockShortcutAdd){const s=data.restockShortcuts.find(s=>s.id===button.dataset.restockShortcutAdd&&!s.removed);if(s)restockQuickAdd(s);return;}if(button.dataset.restockShortcut){restockShortcutForm(button.dataset.restockShortcut);return;}if(button.dataset.removeRestockShortcut){removeRestockShortcut(button.dataset.removeRestockShortcut);return;}if(button.dataset.restockCopyTo){restockForm(button.dataset.source,null,false,false,button.dataset.restockCopyTo);return;}if(button.dataset.restockCopy){restockCopyChooser(button.dataset.restockCopy);return;}if(button.dataset.restockOpen){openRestockItem(button.dataset.restockOpen);return;}if(button.dataset.restockMark){markBought(button.dataset.restockMark,button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.memoryPhoto){const m=data.memories.find(m=>m.id===button.dataset.memoryPhoto);if(m)openPhotoViewer(m.photo,m.caption,'Memory');return;}if(button.dataset.recipePhoto){const r=data.recipes.find(r=>r.id===button.dataset.recipePhoto);if(r)openPhotoViewer(r.photo,r.title,'Recipe');return;}if(button.dataset.confirmChatDiscard){chatView?.discard(button.dataset.confirmChatDiscard);closeSheet();return;}if(button.dataset.chatEdit){editChatForm(button.dataset.chatEdit);return;}if(button.dataset.chatPin){pinChatMessage(button.dataset.chatPin,button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.babyDocument){documentDetail(button.dataset.babyDocument);return;}if(button.dataset.editDocument){documentForm(button.dataset.editDocument);return;}if(button.dataset.documentRemove){if(button.dataset.value==='true')confirmDocumentRemoval(button.dataset.documentRemove,Number(button.dataset.revision));else removeDocument(button.dataset.documentRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmDocument){removeDocument(button.dataset.confirmDocument,true,Number(button.dataset.revision));return;}if(button.dataset.milestone){milestoneDetail(button.dataset.milestone);return;}if(button.dataset.milestoneIdea){milestoneIdea(button.dataset.milestoneIdea);return;}if(button.dataset.editMilestone){milestoneForm(button.dataset.editMilestone);return;}if(button.dataset.milestoneRemove){if(button.dataset.value==='true')confirmMilestoneRemoval(button.dataset.milestoneRemove,Number(button.dataset.revision));else removeMilestone(button.dataset.milestoneRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmMilestone){removeMilestone(button.dataset.confirmMilestone,true,Number(button.dataset.revision));return;}if(button.dataset.vaccine){vaccineDetail(button.dataset.vaccine);return;}if(button.dataset.editVaccine){vaccineForm(button.dataset.editVaccine);return;}if(button.dataset.vaccineGiven){vaccineGivenForm(button.dataset.vaccineGiven);return;}if(button.dataset.vaccineReopen){confirmVaccineAction(button.dataset.vaccineReopen,'given',Number(button.dataset.revision));return;}if(button.dataset.vaccineRemove){if(button.dataset.value==='true')confirmVaccineAction(button.dataset.vaccineRemove,'removed',Number(button.dataset.revision));else changeVaccine(button.dataset.vaccineRemove,'removed',false,Number(button.dataset.revision));return;}if(button.dataset.confirmVaccine){changeVaccine(button.dataset.confirmVaccine,button.dataset.field,button.dataset.field==='removed',Number(button.dataset.revision));return;}if(button.dataset.babyTab){switchBabyTab(button.dataset.babyTab);return;}if(button.dataset.growthMetric){growthMetricKey=growthMetric(button.dataset.growthMetric).key;render();return;}if(button.dataset.growth){growthDetail(button.dataset.growth);return;}if(button.dataset.editGrowth){growthForm(button.dataset.editGrowth);return;}if(button.dataset.growthRemove){if(button.dataset.value==='true')confirmGrowthRemoval(button.dataset.growthRemove,Number(button.dataset.revision));else removeGrowth(button.dataset.growthRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmGrowth){removeGrowth(button.dataset.confirmGrowth,true,Number(button.dataset.revision));return;}if(button.dataset.babyFilter){babyFilter=button.dataset.babyFilter;render();return;}if(button.dataset.babyQuick){babyQuick(button.dataset.babyQuick);return;}if(button.dataset.babyLog){babyLogDetail(button.dataset.babyLog);return;}if(button.dataset.editBabyLog){const l=data.babyLogs.find(l=>l.id===button.dataset.editBabyLog);if(l)babyLogForm(l.kind,l.id,'edit');return;}if(button.dataset.endSleep){babyLogForm('sleep',button.dataset.endSleep,'end');return;}if(button.dataset.babyRemove){if(button.dataset.value==='true')confirmBabyRemoval(button.dataset.babyRemove,Number(button.dataset.revision));else removeBabyLog(button.dataset.babyRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmBaby){removeBabyLog(button.dataset.confirmBaby,true,Number(button.dataset.revision));return;}if(button.dataset.taskView){taskView=button.dataset.taskView;render();return;}if(button.dataset.noteType){noteType=button.dataset.noteType;notesListContext={scroll:0,anchor:null,offset:0};render();return;}if(button.dataset.homeDate){visitPage('Calendar',{calendarDate:button.dataset.homeDate});return;}if(button.dataset.page){navigate(button.dataset.page);return;}if(button.dataset.theme){setTheme(button.dataset.theme);return;}if(button.dataset.filter){filter=button.dataset.filter;render();root.querySelector(`[data-filter="${filter}"]`)?.scrollIntoView({inline:'nearest',block:'nearest'});return;}if(button.dataset.wishFilter){wishFilter=button.dataset.wishFilter;render();root.querySelector(`[data-wish-filter="${wishFilter}"]`)?.scrollIntoView({inline:'nearest',block:'nearest'});return;}if(button.dataset.memoryFilter!==undefined){memoryAlbum=button.dataset.memoryFilter;memoriesListContext={scroll:0,anchor:null,offset:0};render();return;}if(button.dataset.memory){openMemory(button.dataset.memory);return;}if(button.dataset.album){visitPage('Memories',{memoryAlbum:button.dataset.album});return;}if(button.dataset.editMemory){memoryForm(button.dataset.editMemory);return;}if(button.dataset.editAlbum){albumForm(button.dataset.editAlbum);return;}if(button.dataset.memoryRemove){if(button.dataset.value==='true')confirmMemoryRemoval(button.dataset.entity,button.dataset.memoryRemove,Number(button.dataset.revision));else removeMemory(button.dataset.entity,button.dataset.memoryRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmMemory){removeMemory(button.dataset.entity,button.dataset.confirmMemory,true,Number(button.dataset.revision));return;}if(button.dataset.permanent){permanentConfirmation(button.dataset.kind,button.dataset.permanent);return;}if(button.dataset.restockRemove){restockRemoval(button.dataset.kind,[button.dataset.restockRemove]);return;}if(button.dataset.restockRestore){restockRemoval(button.dataset.kind,[button.dataset.restockRestore],false);return;}if(button.dataset.recipe){openRecipe(button.dataset.recipe);return;}if(button.dataset.editRecipe){recipeForm(button.dataset.editRecipe);return;}if(button.dataset.recipeRemove){if(button.dataset.value==='true')confirmRecipeRemoval(button.dataset.recipeRemove,Number(button.dataset.revision));else removeRecipe(button.dataset.recipeRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmRecipe){removeRecipe(button.dataset.confirmRecipe,true,Number(button.dataset.revision));return;}if(button.dataset.note){openNote(button.dataset.note);return;}if(button.dataset.editNote){noteForm(button.dataset.editNote);return;}if(button.dataset.noteItem){noteItemDetail(button.dataset.noteItem);return;}if(button.dataset.editNoteItem){const i=data.noteItems.find(i=>i.id===button.dataset.editNoteItem);if(i)noteItemForm(i.noteId,i.id);return;}if(button.dataset.noteCheck){changeNoteState('item',button.dataset.noteCheck,'done',button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.notePin){changeNoteState('note',button.dataset.notePin,'pinned',button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.noteRemove){if(button.dataset.value==='true')confirmNoteRemoval(button.dataset.entity,button.dataset.noteRemove,Number(button.dataset.revision));else changeNoteState(button.dataset.entity,button.dataset.noteRemove,'removed',false,Number(button.dataset.revision));return;}if(button.dataset.confirmNote){changeNoteState(button.dataset.entity,button.dataset.confirmNote,'removed',true,Number(button.dataset.revision));return;}if(button.dataset.savingsGoal){openSavingsGoal(button.dataset.savingsGoal);return;}if(button.dataset.editGoal){savingsGoalForm(button.dataset.editGoal);return;}if(button.dataset.savingsEntry){savingsEntryDetail(button.dataset.savingsEntry);return;}if(button.dataset.editSavingsEntry){const e=data.savingsEntries.find(e=>e.id===button.dataset.editSavingsEntry);if(e)savingsEntryForm(e.goalId,e.id);return;}if(button.dataset.savingsRemove){if(button.dataset.value==='true')confirmSavingsRemoval(button.dataset.entity,button.dataset.savingsRemove,Number(button.dataset.revision));else removeSavings(button.dataset.entity,button.dataset.savingsRemove,false,Number(button.dataset.revision));return;}if(button.dataset.confirmSavings){removeSavings(button.dataset.entity,button.dataset.confirmSavings,true,Number(button.dataset.revision));return;}if(button.dataset.wish){wishDetail(button.dataset.wish);return;}if(button.dataset.editWish){wishForm(button.dataset.editWish);return;}if(button.dataset.wishDone){changeWish(button.dataset.wishDone,'done',button.dataset.value==='true',Number(button.dataset.revision));return;}if(button.dataset.wishRemove){if(button.dataset.value==='true')confirmWishRemoval(button.dataset.wishRemove,Number(button.dataset.revision));else changeWish(button.dataset.wishRemove,'removed',false,Number(button.dataset.revision));return;}if(button.dataset.confirmWish){changeWish(button.dataset.confirmWish,'removed',true,Number(button.dataset.revision));return;}if(button.dataset.financeMode){changeFinanceMode(button.dataset.financeMode);return;}if(button.dataset.billPayment){const item=currentBill(button.dataset.billPayment,button.dataset.month);if(item?.paid)billPaymentForm(item);return;}if(button.dataset.noteStep){stepNote(Number(button.dataset.noteStep));return;}if(button.dataset.financeRecordStep){stepFinanceRecords(Number(button.dataset.financeRecordStep));return;}if(button.dataset.cashMonth){changeCashMonth(button.dataset.cashMonth,Number(button.dataset.step));return;}if(button.dataset.income){incomeDetail(button.dataset.income);return;}if(button.dataset.editIncome){incomeForm(button.dataset.editIncome);return;}if(button.dataset.incomeState){const revision=Number(button.dataset.revision);if(button.dataset.removed==='true')confirmIncomeRemoval(button.dataset.incomeState,revision);else await changeMoneyEntryRemoved('income',button.dataset.incomeState,false,revision);return;}if(button.dataset.confirmIncome){await changeMoneyEntryRemoved('income',button.dataset.confirmIncome,true,Number(button.dataset.revision));return;}if(button.dataset.expense){expenseDetail(button.dataset.expense);return;}if(button.dataset.editExpense){expenseForm(button.dataset.editExpense);return;}if(button.dataset.expenseState){if(button.dataset.removed==='true')confirmExpenseRemoval(button.dataset.expenseState,Number(button.dataset.revision));else removeExpense(button.dataset.expenseState,false,Number(button.dataset.revision));return;}if(button.dataset.confirmExpense){removeExpense(button.dataset.confirmExpense,true,Number(button.dataset.revision));return;}if(button.dataset.expenseStep){expenseMonth=shiftMonth(expenseMonth+'-01',Number(button.dataset.expenseStep)).slice(0,7);render();return;}if(button.dataset.bill){billForm(button.dataset.bill,button.dataset.month);return;}if(button.dataset.billPay){payBill(button.dataset.billPay,button.dataset.month,button.dataset.paid==='true',{planRevision:Number(button.dataset.planRevision),recordRevision:Number(button.dataset.recordRevision)});return;}if(button.dataset.billStep){billMonth=shiftMonth(billMonth+'-01',Number(button.dataset.billStep)).slice(0,7);render();return;}if(button.dataset.event){eventDetail(button.dataset.event,button.dataset.date);return;}if(button.dataset.editEvent){eventForm(button.dataset.editEvent);return;}if(button.dataset.eventState){confirmEventState(button.dataset.eventState,button.dataset.cancelled==='true',Number(button.dataset.revision));return;}if(button.dataset.calendarStep){const step=Number(button.dataset.calendarStep);setCalendarDate(calendarExpanded?shiftMonth(calendarMonth,step):shiftCalendarWeek(calendarDate,step));render();return;}if(button.dataset.calendarDate){setCalendarDate(button.dataset.calendarDate);render();return;}if(button.dataset.timeline){timelineSheet(button.dataset.timeline);return;}if(button.dataset.restockTab){restockTab=button.dataset.restockTab==='bought'?'bought':'needed';render();main.querySelector('[data-restock-tab][aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});return;}if(button.dataset.buyAgain){restockForm(button.dataset.buyAgain,null,true);return;}if(button.dataset.restockSeparate!==undefined){const suggestion=RESTOCK_SUGGESTIONS[Number(button.dataset.restockSeparate)];if(suggestion)restockForm(null,suggestion,false,true);return;}if(button.dataset.restock){restockForm(button.dataset.restock);return;}if(button.dataset.bought){markBought(button.dataset.bought,true);return;}if(button.dataset.suggestion!==undefined){const suggestion=RESTOCK_SUGGESTIONS[Number(button.dataset.suggestion)];if(suggestion)restockQuickAdd(suggestion);return;}if(button.dataset.task){taskForm(button.dataset.task);return;}if(button.dataset.complete){const t=data.tasks.find(t=>t.id===button.dataset.complete);if(t)complete(t.id,!t.done);return;}if(button.dataset.reopen){complete(button.dataset.reopen,false);return;}
+ switch(button.dataset.action){case 'undo-task-removal':{const e=toastAction;if(e?.kind==='task-removed')await restoreTask(e.id,e.revision);break;}
+ case 'manage-restock':restockManage();break;
+ case 'copy-restock-remaining':restockCopyRemaining();break;
+ case 'restock-add-details':{
+  const location=restockCurrentLocation(),draft=restockDrafts.get(location);
+  try{
+   const items=restockQuickItems(draft?.title||'');
+   if(items.length>1){restockBatchReview(location,items);break;}
+   const item=items[0];
+   restockForm(null,item?restockDraftInput(location,item.title,item.quantity):null,false,false,null,draft);
+  }catch(error){toast(friendlyError(error));}
+  break;
+ }
+ case 'select-restock':restockSelectItems();break;case 'undo-cleanup':await undoCleanup();break;case 'edit-restock-trip':restockTripForm(true);break;case 'finish-restock-trip':restockFinish(true);break;case 'reopen-restock-trip':restockFinish(false);break;case 'expand-restock-shortcuts':restockShortcutsExpanded=!restockShortcutsExpanded;render();break;case 'clear-restock-search':restockQuery='';render();break;case 'clear-appointment-search':appointmentQuery='';render();break;case 'clear-document-search':documentQuery='';render();break;case 'undo-document':{const u=toastAction;if(u?.kind==='document')await removeDocument(u.id,false,u.revision);break;}case 'leap-guide':leapGuideSheet();break;case 'new-milestone':milestoneForm();break;case 'clear-milestone-search':milestoneQuery='';render();break;case 'undo-milestone':{const u=toastAction;if(u?.kind==='milestone')await removeMilestone(u.id,false,u.revision);break;}case 'vaccine-template':vaccineTemplatePreview();break;case 'clear-vaccine-search':vaccineQuery='';render();break;case 'undo-vaccine':{const u=toastAction;if(u?.kind==='vaccine')await changeVaccine(u.id,u.field,false,u.revision);break;}case 'clear-growth-search':growthQuery='';render();break;case 'undo-growth':{const u=toastAction;if(u?.kind==='growth')await removeGrowth(u.id,false,u.revision);break;}case 'baby-profile':babyProfileForm();break;case 'new-baby-log':babyLogChooser();break;case 'past-sleep':babyLogForm('sleep',null,'past');break;case 'undo-baby':{const u=toastAction;if(u?.kind==='baby')await removeBabyLog(u.id,false,u.revision);break;}case 'reminders-info':sheet('Gentle reminders','<p class="list-note">Push notifications and summaries are coming in a later update.</p>');break;case 'home-search':if(homeSearchOpen)document.getElementById('home-search')?.focus();else openHomeSearch();break;case 'close-home-search':goBack();break;case 'nav-more':toggleMoreMenu();break;case 'toggle-task-search':taskSearchOpen=!taskSearchOpen;render();if(taskSearchOpen)document.getElementById('task-search')?.focus({preventScroll:true});break;case 'task-filters':taskFilters();break;case 'show-overdue':visitPage('Tasks',{overdue:true});break;case 'priority-filter':priorityOnly=!priorityOnly;render();break;case 'clear-task-search':taskQuery='';priorityOnly=false;filter='all';taskView='focus';taskRepeat='any';taskIncludeDone=true;render();break;case 'clear-note-search':noteQuery='';noteType='all';render();break;case 'login': if(!navigator.onLine||!backend||phase==='checking'||busy)return;busy=true;authError='';const promise=backend.login();render();try{await promise;}catch(e){authError=friendlyError(e);busy=false;render();}break;
  case 'reset-demo':sheet('Reset demo?', '<p class="ols-note">Restore the original sample records and clear edits in this browser.</p><div class="ols-actions"><button class="ols-secondary" data-action="close">Cancel</button><button class="ols-primary" data-action="confirm-demo-reset">Reset sample data</button></div>');break;
  case 'confirm-demo-reset':resetDemoStorage();clearPrivateState();history.replaceState(null,'',location.pathname);location.reload();break;
  case 'reload':location.reload();break;case 'theme':setTheme(root.dataset.theme==='dark'?'light':'dark');break;case 'close':requestCloseSheet();break;case 'back':goBack();break;
@@ -2010,11 +2365,43 @@ root.addEventListener('click',async event=>{const button=event.target.closest('b
  case 'use-baby-album':useBabyAlbum();break;case 'clear-baby-album-search':babyAlbumQuery='';render();break;case 'new-album':albumForm();break;case 'manage-albums':albumsSheet();break;case 'clear-memory-search':memoryQuery='';memoryAlbum='all';render();break;case 'undo-memory':{const u=toastAction;if(u?.kind==='memory')await removeMemory(u.entity,u.id,false,u.revision);break;}case 'recipes-list':showRecipesList();break;case 'clear-recipe-search':recipeQuery='';render();break;case 'undo-recipe':{const u=toastAction;if(u?.kind==='recipe')await removeRecipe(u.id,false,u.revision);break;}case 'notes-list':showNotesList();break;case 'undo-note':{const u=toastAction;if(u?.kind==='note')await changeNoteState(u.entity,u.id,u.field,false,u.revision);break;}case 'savings-list':goBack();break;case 'undo-savings':{const u=toastAction;if(u?.kind==='savings')await removeSavings(u.entity,u.id,false,u.revision);break;}case 'undo-wish':{const u=toastAction;if(u?.kind==='wish')await changeWish(u.id,u.field,false,u.revision);break;}case 'update-app':appUpdater?.apply();break;case 'expenses-current':expenseMonth=dayKey().slice(0,7);render();break;case 'undo-income':{const u=toastAction;if(u?.kind==='income')await changeMoneyEntryRemoved('income',u.id,false,u.revision);break;}case 'undo-expense':{const u=toastAction;if(u?.kind==='expense')await removeExpense(u.id,false,u.revision);break;}case 'adjust-pay-cycle':if(financeMode==='cycle')adjustPayCycle();break;case 'finance-calendar-records':financeDetailMonth=null;render();break;case 'bills-current':billMonth=dayKey().slice(0,7);render();break;case 'undo-bill':{const u=toastAction;if(u?.kind==='bill')await payBill(u.id,u.month,false,u);break;}case 'calendar-today':setCalendarDate(dayKey());render();break;case 'calendar-expand':calendarExpanded=!calendarExpanded;render();break;case 'profile':profileForm();break;case 'signout':await signOutNow();break;case 'reset-data':resetView.open();break;case 'export':exportPhotos();break;case 'export-json':exportData();break;
  case 'install':if(installPrompt){await installPrompt.prompt();installPrompt=null;}else sheet('Install app','<p class="list-note"><b>iPhone / iPad</b><br>Open this address in Safari. Tap Share, then Add to Home Screen. Choose Open as Web App if shown, then Add.<br><br><b>Android</b><br>Open this address in Chrome. Tap the three-dot menu, then Add to Home screen or Install app.<br><br>Open the installed app and sign in there too if asked. Open the sample demo again from its own address.</p>');break;
  }});
+root.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;
+ if(button.dataset.babySide){const timer=babyTimer();timer?.press(button.dataset.babySide,()=>backend.newBabyLogId());renderNursingTimer();return;}
+ if(button.dataset.updateAsset){savingsAssetForm(button.dataset.updateAsset);return;}
+ if(button.dataset.groceryMonth){groceryMonth=button.dataset.groceryMonth;render();main.querySelector('[data-group="restock:groceries"]')?.setAttribute('open','');return;}
+ switch(button.dataset.action){
+  case 'baby-breast':babyNursingForm();break;
+  case 'baby-manual':babyManualForm();break;
+  case 'baby-bottle':babyLogForm('feed');break;
+  case 'baby-timer-pause':babyTimer()?.pause();renderNursingTimer();break;
+  case 'baby-timer-reset':babyTimer()?.clear();renderNursingTimer();break;
+  case 'record-grocery-total':groceryPaymentForm(false);break;
+  case 'undo-grocery-payment':void undoGroceryTotal();break;
+  case 'new-savings-asset':savingsAssetForm();break;
+  case 'scan-expenses':importExpenseSheet();break;
+ }
+});
 fab.addEventListener('click',()=>{
  if(fab.hidden||fab.inert||!overlay.hidden||root.classList.contains('keyboard-open'))return;
  pageCreation()?.[1]();
 });
-main.addEventListener('input',event=>{if(event.target.id==='restock-search'){restockQuery=event.target.value;render();return;}if(event.target.id==='home-search'){query=event.target.value;renderSearch();}else if(event.target.id==='appointment-search'){appointmentQuery=event.target.value;render();}else if(event.target.id==='document-search'){documentQuery=event.target.value;render();}else if(event.target.id==='baby-album-search'){babyAlbumQuery=event.target.value;render();}else if(event.target.id==='milestone-search'){milestoneQuery=event.target.value;render();}else if(event.target.id==='vaccine-search'){vaccineQuery=event.target.value;render();}else if(event.target.id==='growth-search'){growthQuery=event.target.value;render();}else if(event.target.id==='baby-search'){babyQuery=event.target.value;render();}else if(event.target.id==='task-search'){taskQuery=event.target.value;render();}else if(event.target.id==='memories-search'){memoryQuery=event.target.value;memoriesListContext={scroll:0,anchor:null,offset:0};render();}else if(event.target.id==='recipes-search'){recipeQuery=event.target.value;recipesListContext={scroll:0,anchor:null,offset:0};render();}else if(event.target.id==='notes-search'){noteQuery=event.target.value;render();}});
+main.addEventListener('submit',event=>{
+ if(!event.target.matches('[data-restock-quick-form]'))return;
+ event.preventDefault();
+ void submitRestockQuickAdd(event.target);
+});
+main.addEventListener('keydown',event=>{
+ if(event.target.id!=='restock-quick-title'||event.key!=='Enter'||event.shiftKey||event.isComposing)return;
+ event.preventDefault();
+ event.target.form.requestSubmit();
+});
+main.addEventListener('input',event=>{
+ if(event.target.id==='restock-quick-title'){
+  const draft=updateRestockDraft(event.target.value),error=main.querySelector('#restock-quick-error');
+  if(error&&!draft.error){error.hidden=true;event.target.removeAttribute('aria-invalid');}
+  return;
+ }
+if(event.target.id==='restock-search'){restockQuery=event.target.value;render();return;}if(event.target.id==='home-search'){query=event.target.value;renderSearch();}else if(event.target.id==='appointment-search'){appointmentQuery=event.target.value;render();}else if(event.target.id==='document-search'){documentQuery=event.target.value;render();}else if(event.target.id==='baby-album-search'){babyAlbumQuery=event.target.value;render();}else if(event.target.id==='milestone-search'){milestoneQuery=event.target.value;render();}else if(event.target.id==='vaccine-search'){vaccineQuery=event.target.value;render();}else if(event.target.id==='growth-search'){growthQuery=event.target.value;render();}else if(event.target.id==='baby-search'){babyQuery=event.target.value;render();}else if(event.target.id==='task-search'){taskQuery=event.target.value;render();}else if(event.target.id==='memories-search'){memoryQuery=event.target.value;memoriesListContext={scroll:0,anchor:null,offset:0};render();}else if(event.target.id==='recipes-search'){recipeQuery=event.target.value;recipesListContext={scroll:0,anchor:null,offset:0};render();}else if(event.target.id==='notes-search'){noteQuery=event.target.value;render();}});
 main.addEventListener('toggle',event=>{if(event.target.dataset?.group)closingGroups.set(event.target.dataset.group,event.target.open);},true);
 main.addEventListener('change',e=>{if(e.target.id==='expense-month'&&validMonth(e.target.value)){expenseMonth=e.target.value;render();}if(e.target.id==='bill-month'&&validMonth(e.target.value)){billMonth=e.target.value;render();}if(e.target.id==='calendar-month'&&validDate(e.target.value+'-01')){setCalendarDate(e.target.value+'-01');render();}});
 overlay.addEventListener('change',e=>{if(e.target.name==='type')syncEventBaby();if(e.target.dataset.billType!==undefined)refreshBillType(e.target.value);if(e.target.dataset.paymentBill){const item=currentBill(e.target.dataset.paymentBill,e.target.dataset.month);const select=overlay.querySelector('[name="linkedExpenseId"]');if(item&&select)select.innerHTML=billExpenseOptions(item,e.target.value,select.value);}});
@@ -2063,16 +2450,33 @@ function stepFromSwipe(area,direction){
   expenses:`[data-expense-step="${side}"]`,
   calendar:`[data-calendar-step="${side}"]`,
   note:`[data-note-step="${side}"]`,
-  planner:`.journal-tabs [data-page="${side===1?'Notes':'Tasks'}"][aria-pressed="false"]`
+  planner:`#planner-switch [data-page="${side===1?'Tasks':'Notes'}"][aria-pressed="false"]`
  }[area];
- const button=control&&main.querySelector(`${control}:not(:disabled)`);
+ const button=control&&root.querySelector(`${control}:not(:disabled)`);
  if(!button)return;
  button.click();
- main.querySelector(`[data-page-swipe="${area}"]:not(.journal-tabs)`)?.classList.add(side===1?'page-swipe-next':'page-swipe-previous');
+ const motionArea=area==='planner'?main.querySelector('.planner-list'):main.querySelector(`[data-page-swipe="${area}"]:not(.journal-tabs)`);
+ motionArea?.classList.add(side===1?'page-swipe-next':'page-swipe-previous');
 }
 mountPageSwipe(main,{
  blocked:()=>phase!=='ready'||!overlay.hidden||navigation?.isLocked()||root.classList.contains('keyboard-open'),
- onSwipe:stepFromSwipe
+ onSwipe:stepFromSwipe,
+ onRowSwipe:setRowReveal,
+ onRowRemove:reviewRowRemoval,
+ onRowToggle:row=>row.querySelector('button[data-complete],button[data-restock-mark]')?.click()
+});
+main.addEventListener('click',event=>{
+ const open=main.querySelector('[data-swipe-open="true"]');
+ if(open&&!event.target.closest('[data-row-remove]'))setRowReveal(open,false);
+},true);
+main.addEventListener('keydown',event=>{
+ if(event.key!=='Escape')return;
+ const open=main.querySelector('[data-swipe-open="true"]');
+ if(open){
+  const focused=open.contains(document.activeElement);
+  setRowReveal(open,false);
+  if(focused)open.querySelector('.row-open')?.focus();
+ }
 });
 // Keep forms reachable while the keyboard is open; hide navigation until it closes.
 mountViewport({win:window,doc:document,root});
